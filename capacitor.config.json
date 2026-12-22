@@ -1,0 +1,8 @@
+{
+  "appId": "com.party.giftexchange",
+  "appName": "交換禮物派對 8合1",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#9E2A2B"
+  }
+}
