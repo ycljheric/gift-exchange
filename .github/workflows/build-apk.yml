@@ -50,23 +50,20 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
-      - name: Configure Android permissions and portrait mode
+      - name: Configure app name, permissions, and portrait mode
         run: |
           python3 - <<'PY'
-          path = "android/app/src/main/AndroidManifest.xml"
-          with open(path, "r", encoding="utf-8") as f:
+          import re
+
+          # 1. AndroidManifest.xml：加入震動權限並鎖定直向
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
               xml = f.read()
 
-          # 加入震動權限，讓手機 App 內的震動回饋正常運作
           vibrate_perm = '    <uses-permission android:name="android.permission.VIBRATE" />'
           if "android.permission.VIBRATE" not in xml:
-              xml = xml.replace(
-                  "<application",
-                  vibrate_perm + "\n\n    <application",
-                  1
-              )
+              xml = xml.replace("<application", vibrate_perm + "\n\n    <application", 1)
 
-          # 鎖定直向顯示，維持派對遊戲最佳手機比例
           if "android:screenOrientation=" not in xml:
               xml = xml.replace(
                   'android:name=".MainActivity"',
@@ -74,19 +71,102 @@ jobs:
                   1
               )
 
-          with open(path, "w", encoding="utf-8") as f:
+          with open(manifest_path, "w", encoding="utf-8") as f:
               f.write(xml)
+
+          # 2. strings.xml：確保桌面與系統顯示名稱為「交換禮物小遊戲」
+          strings_path = "android/app/src/main/res/values/strings.xml"
+          with open(strings_path, "r", encoding="utf-8") as f:
+              sxml = f.read()
+
+          app_name = "交換禮物小遊戲"
+          sxml = re.sub(r'<string name="app_name">.*?</string>', f'<string name="app_name">{app_name}</string>', sxml)
+          sxml = re.sub(r'<string name="title_activity_main">.*?</string>', f'<string name="title_activity_main">{app_name}</string>', sxml)
+
+          with open(strings_path, "w", encoding="utf-8") as f:
+              f.write(sxml)
           PY
 
-      - name: Apply custom festive app icon (if present)
+      - name: Apply custom festive app icon (legacy + Android 8+ adaptive icon)
         run: |
           if [ -f "www/icon.png" ]; then
-            for dir in android/app/src/main/res/mipmap-mdpi android/app/src/main/res/mipmap-hdpi android/app/src/main/res/mipmap-xhdpi android/app/src/main/res/mipmap-xxhdpi android/app/src/main/res/mipmap-xxxhdpi; do
-              if [ -d "$dir" ]; then
-                cp www/icon.png "$dir/ic_launcher.png"
-                cp www/icon.png "$dir/ic_launcher_round.png"
-              fi
-            done
+            python3 -c "import PIL" 2>/dev/null || python3 -m pip install -q --break-system-packages pillow
+            python3 - <<'PY'
+          import os
+          from PIL import Image, ImageDraw
+
+          src = Image.open("www/icon.png").convert("RGBA")
+          # 確保置中裁切為正方形
+          w, h = src.size
+          side = min(w, h)
+          left, top = (w - side) // 2, (h - side) // 2
+          src = src.crop((left, top, left + side, top + side))
+
+          # 從四個角落平均取樣背景紅，讓自適應圖示背景無縫融合
+          corners = [src.getpixel((4, 4)), src.getpixel((side - 5, 4)), src.getpixel((4, side - 5)), src.getpixel((side - 5, side - 5))]
+          bg_rgb = tuple(sum(c[i] for c in corners) // 4 for i in range(3))
+          bg_hex = "#{:02X}{:02X}{:02X}".format(*bg_rgb)
+
+          res_root = "android/app/src/main/res"
+
+          # 各解析度標準圖示 + 圓形圖示 + Adaptive Foreground (108dp 含安全留白與羽化邊緣)
+          densities = {
+              "mdpi":    (48,  108),
+              "hdpi":    (72,  162),
+              "xhdpi":   (96,  216),
+              "xxhdpi":  (144, 324),
+              "xxxhdpi": (192, 432),
+          }
+
+          for dpi, (leg_sz, adp_sz) in densities.items():
+              dpath = os.path.join(res_root, f"mipmap-{dpi}")
+              if not os.path.isdir(dpath):
+                  continue
+
+              # 標準方形圖示
+              sq = src.resize((leg_sz, leg_sz), Image.Resampling.LANCZOS)
+              sq.save(os.path.join(dpath, "ic_launcher.png"))
+
+              # 圓形圖示
+              mask = Image.new("L", (leg_sz, leg_sz), 0)
+              ImageDraw.Draw(mask).ellipse((0, 0, leg_sz - 1, leg_sz - 1), fill=255)
+              rd = Image.new("RGBA", (leg_sz, leg_sz), (0, 0, 0, 0))
+              rd.paste(sq, (0, 0), mask)
+              rd.save(os.path.join(dpath, "ic_launcher_round.png"))
+
+              # Adaptive icon foreground：縮小至 80% 置中＋邊緣羽化，避免圓形/圓角遮罩裁切且無接縫
+              fg = Image.new("RGBA", (adp_sz, adp_sz), bg_rgb + (255,))
+              inner_sz = int(adp_sz * 0.80)
+              inner = src.resize((inner_sz, inner_sz), Image.Resampling.LANCZOS)
+              fmask = Image.new("L", (inner_sz, inner_sz), 255)
+              fpx = fmask.load()
+              for yy in range(inner_sz):
+                  for xx in range(inner_sz):
+                      d_edge = min(xx, yy, inner_sz - 1 - xx, inner_sz - 1 - yy)
+                      fade = min(1.0, d_edge / (inner_sz * 0.14))
+                      fpx[xx, yy] = int(255 * (fade * fade * (3 - 2 * fade)))
+              offset = (adp_sz - inner_sz) // 2
+              fg.paste(inner, (offset, offset), fmask)
+              fg.save(os.path.join(dpath, "ic_launcher_foreground.png"))
+
+          # 覆寫 adaptive icon 背景色與 XML，確保 Android 8+ 顯示自訂圖示而非預設藍色 T
+          values_dir = os.path.join(res_root, "values")
+          os.makedirs(values_dir, exist_ok=True)
+          with open(os.path.join(values_dir, "ic_launcher_background.xml"), "w", encoding="utf-8") as f:
+              f.write(f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">{bg_hex}</color>\n</resources>\n')
+
+          anydpi_dir = os.path.join(res_root, "mipmap-anydpi-v26")
+          os.makedirs(anydpi_dir, exist_ok=True)
+          adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background" />
+              <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+          </adaptive-icon>
+          '''
+          for fname in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              with open(os.path.join(anydpi_dir, fname), "w", encoding="utf-8") as f:
+                  f.write(adaptive_xml)
+          PY
           fi
 
       - name: Sync web assets to Android
