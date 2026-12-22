@@ -19,13 +19,30 @@ jobs:
           node-version: '22'
 
       - name: Setup JDK 21 (Capacitor 7)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Prepare preinstalled Android SDK
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "Using Android SDK at: $SDK_DIR"
+          SDKMGR=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMGR" ]; then
+            echo "Found sdkmanager: $SDKMGR"
+            yes | "$SDKMGR" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Check project files
+        run: |
+          if [ ! -f "package.json" ]; then
+            echo "::error::找不到 package.json！請確認 package.json、capacitor.config.json 與 www/ 是放在專案根目錄（不要包在 apk_project 資料夾裡）。"
+            ls -la
+            exit 1
+          fi
 
       - name: Install Capacitor dependencies
         run: npm install
