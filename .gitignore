@@ -17,3 +17,8 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+
+# Signing keys (NEVER commit to Git!)
+*.jks
+*.keystore
+release-keystore.jks
