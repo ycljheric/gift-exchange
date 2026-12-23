@@ -174,25 +174,54 @@ jobs:
 
       - name: Configure Release signing & shrink APK size
         run: |
-          GRADLE_FILE="android/app/build.gradle"
-          
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          gradle_file = Path("android/app/build.gradle")
+          if not gradle_file.exists():
+              raise SystemExit("android/app/build.gradle not found")
+
+          content = gradle_file.read_text(encoding="utf-8")
+
           # 1. Add signingConfigs block if missing (point to project root keystore)
-          if ! grep -q "signingConfigs" "$GRADLE_FILE"; then
-            sed -i '/^android {/a\
-    signingConfigs {\n        release {\n            storeFile file("../release-keystore.jks")\n            storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD")\n            keyAlias System.getenv("RELEASE_KEY_ALIAS")\n            keyPassword System.getenv("RELEASE_KEY_PASSWORD")\n        }\n    }' "$GRADLE_FILE"
-          fi
+          if "signingConfigs" not in content:
+              signing_block = '''
+    signingConfigs {
+        release {
+            storeFile file("../release-keystore.jks")
+            storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("RELEASE_KEY_ALIAS")
+            keyPassword System.getenv("RELEASE_KEY_PASSWORD")
+        }
+    }'''
+              # Insert after "android {"
+              content = re.sub(r'(android\s*\{)', r'\1\n' + signing_block, content, count=1)
 
           # 2. Enable minify & shrinkResources in release buildType
-          if ! grep -q "minifyEnabled true" "$GRADLE_FILE"; then
-            sed -i 's/buildTypes {\n        release {/buildTypes {\n        release {\n            minifyEnabled true\n            shrinkResources true\n            proguardFiles getDefaultProguardFile('\''proguard-android-optimize.txt'\''), '\''proguard-rules.pro'\''/' "$GRADLE_FILE"
-          elif ! grep -q "shrinkResources true" "$GRADLE_FILE"; then
-            sed -i 's/minifyEnabled true/minifyEnabled true\n            shrinkResources true/' "$GRADLE_FILE"
-          fi
+          if "minifyEnabled true" not in content:
+              # Find release buildType and add minify/shrink/proguard
+              content = re.sub(
+                  r'(buildTypes\s*\{\s*release\s*\{)',
+                  r'\1\n            minifyEnabled true\n            shrinkResources true\n            proguardFiles getDefaultProguardFile(\'proguard-android-optimize.txt\'), \'proguard-rules.pro\'',
+                  content,
+                  count=1
+              )
+          elif "shrinkResources true" not in content:
+              content = content.replace("minifyEnabled true", "minifyEnabled true\n            shrinkResources true")
 
           # 3. Signing config reference
-          if ! grep -q "signingConfig signingConfigs.release" "$GRADLE_FILE"; then
-            sed -i 's/buildTypes {\n        release {/buildTypes {\n        release {\n            signingConfig signingConfigs.release/' "$GRADLE_FILE"
-          fi
+          if "signingConfig signingConfigs.release" not in content:
+              content = re.sub(
+                  r'(buildTypes\s*\{\s*release\s*\{)',
+                  r'\1\n            signingConfig signingConfigs.release',
+                  content,
+                  count=1
+              )
+
+          gradle_file.write_text(content, encoding="utf-8")
+          print("build.gradle configured for release + shrink")
+          PY
 
       - name: Create ProGuard rules
         run: |
