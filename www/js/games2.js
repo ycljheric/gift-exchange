@@ -153,7 +153,7 @@ function initPinballView() {
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth - 20 : 320) || 320, 340);
-    const h = Math.max(360, Math.min(445, Math.floor(window.innerHeight * 0.52)));
+    const h = Math.max(360, Math.min(445, Math.floor(appHeight() * 0.52)));
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';
@@ -565,7 +565,7 @@ function initClawView() {
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth : 320) || 320, 340);
-    const h = Math.max(255, Math.min(295, Math.floor(window.innerHeight * 0.39)));
+    const h = Math.max(255, Math.min(295, Math.floor(appHeight() * 0.39)));
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';
@@ -1089,7 +1089,7 @@ function initFishView() {
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth : 320) || 320, 340);
-    const h = Math.max(260, Math.min(305, Math.floor(window.innerHeight * 0.41)));
+    const h = Math.max(260, Math.min(305, Math.floor(appHeight() * 0.41)));
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';

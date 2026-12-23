@@ -41,15 +41,13 @@ function updateHeaderToggleUI() {
     const muteIcon = document.getElementById('muteIcon');
     if (muteBtn && muteIcon) {
         muteBtn.classList.toggle('is-off', isMuted);
-        muteIcon.className = isMuted ? 'fa-solid fa-volume-xmark text-[11px]' : 'fa-solid fa-volume-high text-[11px]';
+        muteIcon.innerHTML = isMuted ? getIcon('volume-xmark') : getIcon('volume-high');
     }
     const hapticBtn = document.getElementById('hapticBtn');
     const hapticIcon = document.getElementById('hapticIcon');
     if (hapticBtn && hapticIcon) {
         hapticBtn.classList.toggle('is-off', !isHapticOn);
-        hapticIcon.className = isHapticOn
-            ? 'fa-solid fa-mobile-screen-button text-[11px]'
-            : 'fa-solid fa-ban text-[11px]';
+        hapticIcon.innerHTML = isHapticOn ? getIcon('mobile-screen-button') : getIcon('ban');
     }
 }
 
@@ -82,4 +80,10 @@ function triggerHaptic(pattern = 18) {
             navigator.vibrate(pattern);
         }
     } catch (e) {}
+}
+
+// Height of the app area (the phone frame on wide screens), used to size canvases
+function appHeight() {
+    const shell = document.querySelector('.app-shell');
+    return Math.min(window.innerHeight, shell ? shell.clientHeight : window.innerHeight);
 }

@@ -160,6 +160,10 @@ jobs:
           PY
           fi
 
+      # 只在雲端的工作副本移除，不影響 repo；icon.png 已在上一步轉成 App 圖示
+      - name: Remove files the app does not load
+        run: rm -f www/icon.png www/assets/sounds/README.md
+
       - name: Sync web assets to Android
         run: npx cap sync android
 
@@ -167,117 +171,49 @@ jobs:
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::error::尚未設定 Secret RELEASE_KEYSTORE_BASE64"
+            exit 1
+          fi
           echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > release-keystore.jks
           ls -lh release-keystore.jks
 
+      # Gradle 會合併多個 android {} 區塊，直接附加在檔尾即可覆蓋預設的 release 設定
       - name: Configure Release signing, minify & shrink
         run: |
-          python3 <<'PY'
-          import re
-          from pathlib import Path
+          cat >> android/app/build.gradle <<'EOF'
 
-          gradle_file = Path("android/app/build.gradle")
-          if not gradle_file.exists():
-              raise SystemExit("android/app/build.gradle not found")
-
-          content = gradle_file.read_text(encoding="utf-8")
-
-          # 0. Ensure compileSdkVersion exists (AGP 8 requirement)
-          if "compileSdk" not in content and "compileSdkVersion" not in content:
-              compile_sdk = 34
-              content = re.sub(
-                  r"(android\s*\{)",
-                  r"\1\n    compileSdk " + str(compile_sdk),
-                  content,
-                  count=1
-              )
-
-          # 1. Add signingConfigs block if missing (keystore at project root -> ../../ from android/app/)
-          if "signingConfigs" not in content:
-              signing_block = (
-                  "    signingConfigs {\n"
-                  "        release {\n"
-                  "            storeFile file(\"../../release-keystore.jks\")\n"
-                  "            storePassword System.getenv(\"RELEASE_KEYSTORE_PASSWORD\")\n"
-                  "            keyAlias System.getenv(\"RELEASE_KEY_ALIAS\")\n"
-                  "            keyPassword System.getenv(\"RELEASE_KEY_PASSWORD\")\n"
-                  "        }\n"
-                  "    }"
-              )
-              content = re.sub(r"(android\s*\{)", r"\1\n" + signing_block, content, count=1)
-
-          # 2. Ensure release buildType has minifyEnabled + shrinkResources + proguard + signingConfig
-          # ONLY modify the release block INSIDE buildTypes (not signingConfigs)
-          release_block = (
-              "        release {\n"
-              "            minifyEnabled true\n"
-              "            shrinkResources true\n"
-              "            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'\n"
-              "            signingConfig signingConfigs.release\n"
-              "        }"
-          )
-
-          # Find buildTypes block and replace/insert release block WITHIN it
-          buildtypes_match = re.search(r"(buildTypes\s*\{)([\s\S]*?)(\})", content)
-          if buildtypes_match:
-              bt_start, bt_content, bt_end = buildtypes_match.group(1), buildtypes_match.group(2), buildtypes_match.group(3)
-              # Check if release block exists inside buildTypes
-              if re.search(r"release\s*\{", bt_content):
-                  # Replace existing release block within buildTypes
-                  new_bt_content = re.sub(
-                      r"release\s*\{[\s\S]*?\n\s*\}",
-                      release_block,
-                      bt_content,
-                      count=1
-                  )
-              else:
-                  # Insert release block before closing brace of buildTypes
-                  new_bt_content = bt_content.rstrip() + "\n" + release_block + "\n"
-              content = content[:buildtypes_match.start(2)] + new_bt_content + content[buildtypes_match.end(2):]
-          else:
-              # No buildTypes block at all, add after signingConfigs or android
-              if "signingConfigs" in content:
-                  content = re.sub(
-                      r"(signingConfigs\s*\{[\s\S]*?\})",
-                      r"\1\n\n    buildTypes {\n" + release_block + "\n    }",
-                      content,
-                      count=1
-                  )
-              else:
-                  content = re.sub(
-                      r"(android\s*\{)",
-                      r"\1\n    buildTypes {\n" + release_block + "\n    }",
-                      content,
-                      count=1
-                  )
-
-          # Write back
-          gradle_file.write_text(content, encoding="utf-8")
-          print("build.gradle configured for release + shrink + signing")
-          PY
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("../../release-keystore.jks")
+                      storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("RELEASE_KEY_ALIAS")
+                      keyPassword System.getenv("RELEASE_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled true
+                      shrinkResources true
+                      setProguardFiles([getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'])
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          EOF
 
       - name: Create ProGuard rules
         run: |
           cat > android/app/proguard-rules.pro <<'EOF'
           # Gift Exchange Party - ProGuard rules
+          # 只保留 Capacitor 以反射呼叫的類別；AndroidX 自帶規則，不需整包保留
           -keep class com.getcapacitor.** { *; }
           -keep class org.apache.cordova.** { *; }
-          -keep public class * extends android.app.Activity
-          -keep public class * extends android.app.Application
-          -keep public class * extends android.app.Service
-          -keep public class * extends android.content.BroadcastReceiver
-          -keep public class * extends android.content.ContentProvider
-          -keep public class * extends android.view.View {
-              public <init>(android.content.Context);
-              public <init>(android.content.Context, android.util.AttributeSet);
-              public <init>(android.content.Context, android.util.AttributeSet, int);
-              public void set*(**);
+          -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+          -keepclassmembers class * {
+              @android.webkit.JavascriptInterface <methods>;
           }
-          -keepclassmembers class ** implements android.os.Parcelable {
-              public static final android.os.Parcelable$Creator *;
-          }
-          -keep class androidx.** { *; }
-          -dontnote **
           -dontwarn **
           EOF
 

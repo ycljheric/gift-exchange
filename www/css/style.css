@@ -214,3 +214,24 @@ body {
     0% { opacity: 1; transform: scale(0.35) rotate(0deg); }
     100% { opacity: 0; transform: scale(1.45) rotate(28deg); }
 }
+
+/* Inline SVG icons (see js/icons.js): follow the surrounding font size */
+i[class*="fa-"] { display: inline-block; font-style: normal; line-height: 1; }
+i[class*="fa-"] > svg { display: inline-block; width: 1em; height: 1em; vertical-align: -0.125em; }
+
+/* Wide screens (desktop, tablet): show the app as a phone-sized frame
+   instead of stretching it to the full window height. */
+@media (min-width: 600px) {
+    body { align-items: center; }
+    body > .app-shell {
+        width: 390px;
+        height: min(844px, calc(100dvh - 32px));
+        min-height: 0;
+        border-radius: 28px;
+        overflow: hidden;
+    }
+    body > .app-shell > main { min-height: 0; }
+}
+
+/* Keep game canvases centred when the cabinet is wider than the canvas */
+.app-shell .game-view canvas { margin-left: auto; margin-right: auto; }

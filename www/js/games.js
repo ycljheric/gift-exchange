@@ -6,7 +6,7 @@
 function getSquareCanvasSize(containerId, maxPx = 300) {
     const container = document.getElementById(containerId);
     const availW = container ? (container.clientWidth || maxPx) : maxPx;
-    const vhCap = Math.max(225, Math.min(maxPx, Math.floor(window.innerHeight * 0.43)));
+    const vhCap = Math.max(225, Math.min(maxPx, Math.floor(appHeight() * 0.43)));
     return Math.max(210, Math.min(availW, vhCap));
 }
 
@@ -399,56 +399,97 @@ function startRouletteSpin(winnerId) {
     const startTime = performance.now();
 
     const wheelStartRot = rouletteRotation;
-    const wheelTurns = 3 + Math.floor(Math.random() * 2);
-    const wheelTargetRot = wheelStartRot + wheelTurns * Math.PI * 2;
+    const wheelTravel = (1.5 + Math.random() * 0.5) * Math.PI * 2;
 
-    const ballStartAngle = rouletteBallAngle;
-    const ballTurns = wheelTurns + 3 + Math.floor(Math.random() * 2);
-    const targetLocalAngle = winnerIdx * arc + arc / 2 + (Math.random() - 0.5) * arc * 0.24;
-    const desiredFinalAngle = wheelTargetRot + targetLocalAngle;
-    const baseEndAngle = ballStartAngle + ballTurns * Math.PI * 2;
-    const delta = ((desiredFinalAngle - baseEndAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-    const ballTargetAngle = baseEndAngle + delta;
+    // 階段時間點：外圈滾動 → (dropAt) 彈跳 → (settleAt) 入格後隨轉盤轉動
+    const settleMs = Math.min(1600, duration * 0.18);
+    const hopMs = Math.max(1200, Math.min(2400, duration * 0.22));
+    const settleAt = 1 - settleMs / duration;
+    const dropAt = settleAt - hopMs / duration;
+    const spiralAt = dropAt * 0.62;
+
+    // 每次彈跳跨越的格數（人數多、格子窄時一次跳多格）
+    const step = Math.max(1, Math.round(0.45 / arc));
+    const hops = n > 3 ? [2 * step, step, step] : [1, 1];
+    const hopShare = n > 3 ? [0.45, 0.33, 0.22] : [0.6, 0.4];
+    const hopLift = n > 3 ? [1, 0.75, 0.6] : [1, 0.7];
+
+    // 以下角度皆為「相對轉盤」的角度，落點一定是扇區內部；
+    // 轉盤角度遞增、小球遞減（與真實輪盤一樣反向滾動）
+    const finalLocal = winnerIdx * arc + arc / 2 + (Math.random() - 0.5) * arc * 0.24;
+    const hopTotal = hops.reduce((a, b) => a + b, 0) * arc;
+    const startLocal = rouletteBallAngle - wheelStartRot;
+    const twoPi = Math.PI * 2;
+    const dropLocalRaw = finalLocal + hopTotal;
+    const rollTravel = (4 + Math.floor(Math.random() * 2)) * twoPi
+        + (((startLocal - dropLocalRaw) % twoPi) + twoPi) % twoPi;
+    // 外圈滾動結束時保留速度，銜接第一次彈跳
+    const firstHopSpeed = (hops[0] * arc) / (hopShare[0] * hopMs);
+    // 脫離外圈前仍須快於轉盤，看起來才是反向滾動
+    const wheelSpeedAtDrop = 2 * wheelTravel * (1 - dropAt) / duration;
+    const endSpeed = Math.max(firstHopSpeed, wheelSpeedAtDrop * 1.8);
+    const endSlope = Math.min(1.5, endSpeed * dropAt * duration / rollTravel);
+    const startSlope = 2.6;
 
     let lastTick = 0;
     let dropSoundPlayed = false;
+    let landedHops = 0;
 
     function frame(now) {
         const t = Math.min(1, (now - startTime) / duration);
-        const wheelT = Math.min(1, t / 0.55);
-        const wheelEase = 1 - Math.pow(1 - wheelT, 3);
-        rouletteRotation = wheelStartRot + (wheelTargetRot - wheelStartRot) * wheelEase;
+        rouletteRotation = wheelStartRot + wheelTravel * (1 - Math.pow(1 - t, 2));
 
-        const ballEase = 1 - Math.pow(1 - t, 3.0);
-        let ballAngle = ballStartAngle + (ballTargetAngle - ballStartAngle) * ballEase;
+        // wheelR 相對 outerR 的比例，小球半徑小於此值代表已進入盤面
+        const outerPx = canvas ? Math.min(canvas.width, canvas.height) / 2 - 7 * dpr : 143 * dpr;
+        const rimRatio = (outerPx - 62 * dpr) / outerPx;
+        const edgeRatio = rimRatio + 0.07;
+        const restRatio = rimRatio * 0.76;
 
-        if (t < 0.45) {
-            rouletteBallRadiusRatio = 0.84;
-        } else if (t < 0.78) {
-            const st = (t - 0.45) / 0.33;
-            const spiralEase = st * st;
-            rouletteBallRadiusRatio = 0.84 - (0.84 - 0.59) * spiralEase;
-        } else {
-            const bt = (t - 0.78) / 0.22;
+        let local;
+        if (t < dropAt) {
+            const u = t / dropAt;
+            const u2 = u * u, u3 = u2 * u;
+            const e = (u3 - 2 * u2 + u) * startSlope + (-2 * u3 + 3 * u2) + (u3 - u2) * endSlope;
+            local = startLocal - rollTravel * e;
+            const st = Math.max(0, (t - spiralAt) / (dropAt - spiralAt));
+            rouletteBallRadiusRatio = 0.84 - (0.84 - edgeRatio) * st * st;
+        } else if (t < settleAt) {
             if (!dropSoundPlayed) {
                 dropSoundPlayed = true;
-                SoundManager.play('roulette_drop', { pan: Math.cos(ballAngle) * 0.65 });
+                SoundManager.play('roulette_drop', { pan: Math.cos(rouletteBallAngle) * 0.65 });
                 triggerHaptic([14, 24, 14]);
                 if (status) status.textContent = '落格彈跳！';
             }
-            const dropEase = 1 - Math.pow(1 - Math.min(1, bt / 0.45), 2);
-            const baseR = 0.59 - (0.59 - 0.43) * dropEase;
-            const bounce = bt > 0.35
-                ? Math.sin((bt - 0.35) * Math.PI * 3.5) * Math.exp(-(bt - 0.35) * 6.5) * 0.045
-                : 0;
-            rouletteBallRadiusRatio = baseR + bounce;
-            if (bt > 0.35) {
-                ballAngle += Math.sin((bt - 0.35) * Math.PI * 3.5) * Math.exp(-(bt - 0.35) * 6.5) * 0.03;
+            let p = (t - dropAt) / (settleAt - dropAt);
+            let i = 0;
+            let from = finalLocal + hopTotal;
+            while (i < hops.length - 1 && p > hopShare[i]) {
+                p -= hopShare[i];
+                from -= hops[i] * arc;
+                i++;
             }
+            if (i > landedHops) {
+                landedHops = i;
+                SoundManager.play('roulette_tick', { speed: 0.3, pan: Math.cos(rouletteBallAngle) * 0.7 });
+                triggerHaptic(10);
+            }
+            const u = Math.min(1, p / hopShare[i]);
+            local = from - hops[i] * arc * u;
+            // 彈起時越過分隔條，落下時位於扇區中央
+            const base = i === 0 ? edgeRatio + (restRatio - edgeRatio) * u : restRatio;
+            const peak = (rimRatio + 0.03 - restRatio) * hopLift[i] * (i === 0 ? 0.5 : 1);
+            rouletteBallRadiusRatio = base + Math.sin(Math.PI * u) * peak;
+        } else {
+            // 已入格：只在格內輕微晃動，並跟著轉盤一起轉
+            const u = (t - settleAt) / (1 - settleAt);
+            const wobble = Math.sin(u * Math.PI * 4) * Math.pow(1 - u, 3);
+            local = finalLocal + wobble * Math.min(0.06, arc * 0.12);
+            rouletteBallRadiusRatio = restRatio + Math.abs(wobble) * 0.025;
         }
+        const ballAngle = rouletteRotation + local;
         rouletteBallAngle = ballAngle;
 
-        if (canvas && t < 0.9) {
+        if (canvas && t < dropAt) {
             const cw = canvas.width / 2, ch = canvas.height / 2;
             const or = Math.min(cw, ch) - 7 * dpr;
             const br = or * rouletteBallRadiusRatio;
@@ -460,7 +501,7 @@ function startRouletteSpin(winnerId) {
         }
 
         const tickInterval = 60 + t * 210;
-        if (now - lastTick > tickInterval && t < 0.8) {
+        if (now - lastTick > tickInterval && t < dropAt) {
             SoundManager.play('roulette_tick', { speed: 1 - t, pan: Math.cos(ballAngle) * 0.7 });
             lastTick = now;
         }
@@ -1138,7 +1179,7 @@ function initLadderView() {
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth - 20 : 320) || 320, 340);
-    const h = Math.max(255, Math.min(295, Math.floor(window.innerHeight * 0.40)));
+    const h = Math.max(255, Math.min(295, Math.floor(appHeight() * 0.40)));
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';

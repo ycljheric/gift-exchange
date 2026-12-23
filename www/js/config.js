@@ -18,6 +18,10 @@ let firstDrawerId = null;
 let currentDrawerId = null;
 let lastWinnerId = null;
 let currentMode = 'roulette';
+// 超過此人數時，畫面容不下的玩法會停用
+const CROWD_LIMIT = 25;
+const CROWD_LIMITED_MODES = ['roulette', 'pinball'];
+const CROWD_FALLBACK_MODE = 'mole';
 let gameDurationSec = 10;
 let pinballRows = 7;
 let isPlaying = false;

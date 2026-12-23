@@ -12,6 +12,7 @@ window.addEventListener('resize', () => {
 
 window.onload = function() {
     loadPrefs();
+    updateHeaderToggleUI();
     loadSavedNames();
     renderStage1();
     renderSavedListSelect();

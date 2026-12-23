@@ -23,11 +23,21 @@ function cancelActiveLoops() {
     }
 }
 
+function randomizePinballBumpers() {
+    const leftX = 0.24 + Math.random() * 0.14;
+    const rightX = 0.62 + Math.random() * 0.14;
+    pinballBumpers = [
+        { xRatio: leftX, yRatio: 0.34 + Math.random() * 0.15 },
+        { xRatio: rightX, yRatio: 0.42 + Math.random() * 0.15 }
+    ];
+}
+
 function setStage(newStage) {
     stage = newStage;
     [1, 2, 3].forEach(s => {
         document.getElementById(`stage-${s}`).classList.toggle('hidden', s !== stage);
         const ind = document.getElementById(`stepIndicator${s}`);
+        if (!ind) return;
         if (s === stage) {
             ind.className = 'px-1.5 py-0.5 rounded-full bg-white text-festive-red shadow-sm transition';
         } else if (s < stage) {
@@ -158,14 +168,23 @@ function initStage2State() {
     randomizePinballBumpers();
 }
 
+// 人數過多時，改用不受限的玩法
+function applyCrowdLimit() {
+    if (isModeAllowed(currentMode)) return;
+    currentMode = CROWD_FALLBACK_MODE;
+    showToast(`超過 ${CROWD_LIMIT} 人，已停用俄羅斯輪盤與彈珠台`, '⚠️');
+}
+
 function enterStage2() {
     if (participants.length < 3) return showToast('至少需要 3 人才能開始抽獎！', '⚠️');
     SoundManager.ensure();
     SoundManager.play('ui_click', { volume: 0.85 });
     triggerHaptic(22);
+    applyCrowdLimit();
     initStage2State();
     renderStage2Controls();
     setStage(2);
+    refreshCurrentModeView();
 }
 
 function confirmBackToStage1() {
@@ -321,8 +340,10 @@ function copyResultsToClipboard() {
 
 function playAgainKeepNames() {
     SoundManager.play('ui_click', { volume: 0.8 });
+    applyCrowdLimit();
     initStage2State();
     renderStage2Controls();
     setStage(2);
+    refreshCurrentModeView();
     showToast('已重置抽獎，保留原有名單！', '🔄');
 }

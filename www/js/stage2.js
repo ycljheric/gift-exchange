@@ -2,8 +2,17 @@
 // 🎯 第二階段控制：模式切換、控制列渲染、啟動各遊戲
 // ========================================================================
 
+function isModeAllowed(mode) {
+    return participants.length <= CROWD_LIMIT || !CROWD_LIMITED_MODES.includes(mode);
+}
+
 function switchMode(mode) {
     if (isPlaying) return;
+    if (!isModeAllowed(mode)) {
+        showToast(`超過 ${CROWD_LIMIT} 人無法使用此玩法`, '⚠️');
+        renderStage2Controls();
+        return;
+    }
     cancelActiveLoops();
     currentMode = mode;
     dartState = null;
@@ -70,6 +79,11 @@ function renderStage2Controls() {
     if (modeSelect) {
         modeSelect.value = currentMode;
         modeSelect.disabled = isPlaying;
+        Array.from(modeSelect.options).forEach(opt => {
+            if (!opt.dataset.label) opt.dataset.label = opt.textContent;
+            opt.disabled = !isModeAllowed(opt.value);
+            opt.textContent = opt.disabled ? `${opt.dataset.label}（限 ${CROWD_LIMIT} 人）` : opt.dataset.label;
+        });
     }
     const durationLabel = document.getElementById('durationLabel');
     if (durationRange) {
