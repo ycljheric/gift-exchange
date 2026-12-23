@@ -18,11 +18,11 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Setup JDK 17 (AGP 8 compatible)
+      - name: Setup JDK 21 (Capacitor requires Java 21)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Prepare Android SDK
         run: |
@@ -184,7 +184,6 @@ jobs:
 
           # 0. Ensure compileSdkVersion exists (AGP 8 requirement)
           if "compileSdk" not in content and "compileSdkVersion" not in content:
-              # Try to get targetSdk from defaultConfig as fallback, default to 34
               compile_sdk = 34
               content = re.sub(
                   r"(android\s*\{)",
@@ -219,7 +218,6 @@ jobs:
           )
 
           # Find buildTypes block and replace/insert release block WITHIN it
-          # Use a more precise regex: match buildTypes { ... } block, then replace release inside it
           buildtypes_match = re.search(r"(buildTypes\s*\{)([\s\S]*?)(\})", content)
           if buildtypes_match:
               bt_start, bt_content, bt_end = buildtypes_match.group(1), buildtypes_match.group(2), buildtypes_match.group(3)
