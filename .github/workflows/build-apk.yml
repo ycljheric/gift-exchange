@@ -170,7 +170,7 @@ jobs:
           echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > release-keystore.jks
           ls -lh release-keystore.jks
 
-      - name: Configure Release signing & shrink APK size
+      - name: Configure Release signing, minify & shrink
         run: |
           python3 <<'PY'
           import re
@@ -196,28 +196,56 @@ jobs:
               )
               content = re.sub(r"(android\s*\{)", r"\1\n" + signing_block, content, count=1)
 
-          # 2. Enable minify & shrinkResources in release buildType
-          if "minifyEnabled true" not in content:
-              content = re.sub(
-                  r"(buildTypes\s*\{\s*release\s*\{)",
-                  r"\1\n            minifyEnabled true\n            shrinkResources true\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'",
-                  content,
-                  count=1
-              )
-          elif "shrinkResources true" not in content:
-              content = content.replace("minifyEnabled true", "minifyEnabled true\n            shrinkResources true")
+          # 2. Ensure release buildType has minifyEnabled + shrinkResources + proguard + signingConfig
+          # Strategy: find or create release block inside buildTypes
+          release_block = (
+              "        release {\n"
+              "            minifyEnabled true\n"
+              "            shrinkResources true\n"
+              "            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'\n"
+              "            signingConfig signingConfigs.release\n"
+              "        }"
+          )
 
-          # 3. Signing config reference
-          if "signingConfig signingConfigs.release" not in content:
+          # Try to find existing release block and replace it entirely
+          if re.search(r"buildTypes\s*\{[^}]*release\s*\{", content, re.DOTALL):
+              # Replace existing release block
               content = re.sub(
-                  r"(buildTypes\s*\{\s*release\s*\{)",
-                  r"\1\n            signingConfig signingConfigs.release",
+                  r"(release\s*\{[^}]*\})",
+                  release_block,
                   content,
-                  count=1
+                  count=1,
+                  flags=re.DOTALL
               )
+          else:
+              # No release block found, insert into buildTypes
+              if "buildTypes" in content:
+                  content = re.sub(
+                      r"(buildTypes\s*\{)",
+                      r"\1\n" + release_block,
+                      content,
+                      count=1
+                  )
+              else:
+                  # No buildTypes at all, add after signingConfigs or android
+                  if "signingConfigs" in content:
+                      content = re.sub(
+                          r"(signingConfigs\s*\{[^}]*\})",
+                          r"\1\n\n    buildTypes {\n" + release_block + "\n    }",
+                          content,
+                          count=1,
+                          flags=re.DOTALL
+                      )
+                  else:
+                      content = re.sub(
+                          r"(android\s*\{)",
+                          r"\1\n    buildTypes {\n" + release_block + "\n    }",
+                          content,
+                          count=1
+                      )
 
           gradle_file.write_text(content, encoding="utf-8")
-          print("build.gradle configured for release + shrink")
+          print("build.gradle configured for release + shrink + signing")
           PY
 
       - name: Create ProGuard rules
