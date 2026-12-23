@@ -182,6 +182,17 @@ jobs:
 
           content = gradle_file.read_text(encoding="utf-8")
 
+          # 0. Ensure compileSdkVersion exists (AGP 8 requirement)
+          if "compileSdk" not in content and "compileSdkVersion" not in content:
+              # Try to get targetSdk from defaultConfig as fallback, default to 34
+              compile_sdk = 34
+              content = re.sub(
+                  r"(android\s*\{)",
+                  r"\1\n    compileSdk " + str(compile_sdk),
+                  content,
+                  count=1
+              )
+
           # 1. Add signingConfigs block if missing (keystore at project root -> ../../ from android/app/)
           if "signingConfigs" not in content:
               signing_block = (
@@ -197,6 +208,7 @@ jobs:
               content = re.sub(r"(android\s*\{)", r"\1\n" + signing_block, content, count=1)
 
           # 2. Ensure release buildType has minifyEnabled + shrinkResources + proguard + signingConfig
+          # ONLY modify the release block INSIDE buildTypes (not signingConfigs)
           release_block = (
               "        release {\n"
               "            minifyEnabled true\n"
@@ -206,43 +218,42 @@ jobs:
               "        }"
           )
 
-          # Try to find existing release block and replace it entirely
-          if re.search(r"buildTypes\s*\{[^}]*release\s*\{", content, re.DOTALL):
-              # Replace existing release block
-              content = re.sub(
-                  r"(release\s*\{[^}]*\})",
-                  release_block,
-                  content,
-                  count=1,
-                  flags=re.DOTALL
-              )
+          # Find buildTypes block and replace/insert release block WITHIN it
+          # Use a more precise regex: match buildTypes { ... } block, then replace release inside it
+          buildtypes_match = re.search(r"(buildTypes\s*\{)([\s\S]*?)(\})", content)
+          if buildtypes_match:
+              bt_start, bt_content, bt_end = buildtypes_match.group(1), buildtypes_match.group(2), buildtypes_match.group(3)
+              # Check if release block exists inside buildTypes
+              if re.search(r"release\s*\{", bt_content):
+                  # Replace existing release block within buildTypes
+                  new_bt_content = re.sub(
+                      r"release\s*\{[\s\S]*?\n\s*\}",
+                      release_block,
+                      bt_content,
+                      count=1
+                  )
+              else:
+                  # Insert release block before closing brace of buildTypes
+                  new_bt_content = bt_content.rstrip() + "\n" + release_block + "\n"
+              content = content[:buildtypes_match.start(2)] + new_bt_content + content[buildtypes_match.end(2):]
           else:
-              # No release block found, insert into buildTypes
-              if "buildTypes" in content:
+              # No buildTypes block at all, add after signingConfigs or android
+              if "signingConfigs" in content:
                   content = re.sub(
-                      r"(buildTypes\s*\{)",
-                      r"\1\n" + release_block,
+                      r"(signingConfigs\s*\{[\s\S]*?\})",
+                      r"\1\n\n    buildTypes {\n" + release_block + "\n    }",
                       content,
                       count=1
                   )
               else:
-                  # No buildTypes at all, add after signingConfigs or android
-                  if "signingConfigs" in content:
-                      content = re.sub(
-                          r"(signingConfigs\s*\{[^}]*\})",
-                          r"\1\n\n    buildTypes {\n" + release_block + "\n    }",
-                          content,
-                          count=1,
-                          flags=re.DOTALL
-                      )
-                  else:
-                      content = re.sub(
-                          r"(android\s*\{)",
-                          r"\1\n    buildTypes {\n" + release_block + "\n    }",
-                          content,
-                          count=1
-                      )
+                  content = re.sub(
+                      r"(android\s*\{)",
+                      r"\1\n    buildTypes {\n" + release_block + "\n    }",
+                      content,
+                      count=1
+                  )
 
+          # Write back
           gradle_file.write_text(content, encoding="utf-8")
           print("build.gradle configured for release + shrink + signing")
           PY
