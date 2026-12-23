@@ -44,8 +44,8 @@ jobs:
             exit 1
           fi
 
-      - name: Install Capacitor dependencies
-        run: npm install --omit=dev
+      - name: Install Capacitor dependencies (include CLI)
+        run: npm install
 
       - name: Add Android platform
         run: npx cap add android
