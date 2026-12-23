@@ -55,7 +55,6 @@ jobs:
           python3 - <<'PY'
           import re
 
-          # 1. AndroidManifest.xml：加入震動權限並鎖定直向
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r", encoding="utf-8") as f:
               xml = f.read()
@@ -74,7 +73,6 @@ jobs:
           with open(manifest_path, "w", encoding="utf-8") as f:
               f.write(xml)
 
-          # 2. strings.xml：確保桌面與系統顯示名稱為「交換禮物小遊戲」
           strings_path = "android/app/src/main/res/values/strings.xml"
           with open(strings_path, "r", encoding="utf-8") as f:
               sxml = f.read()
@@ -174,7 +172,7 @@ jobs:
 
       - name: Configure Release signing & shrink APK size
         run: |
-          python3 - <<'PY'
+          python3 <<'PY'
           import re
           from pathlib import Path
 
@@ -184,26 +182,25 @@ jobs:
 
           content = gradle_file.read_text(encoding="utf-8")
 
-          # 1. Add signingConfigs block if missing (point to project root keystore)
+          # 1. Add signingConfigs block if missing
           if "signingConfigs" not in content:
-              signing_block = '''
-    signingConfigs {
-        release {
-            storeFile file("../release-keystore.jks")
-            storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD")
-            keyAlias System.getenv("RELEASE_KEY_ALIAS")
-            keyPassword System.getenv("RELEASE_KEY_PASSWORD")
-        }
-    }'''
-              # Insert after "android {"
-              content = re.sub(r'(android\s*\{)', r'\1\n' + signing_block, content, count=1)
+              signing_block = (
+                  "    signingConfigs {\n"
+                  "        release {\n"
+                  "            storeFile file(\"../release-keystore.jks\")\n"
+                  "            storePassword System.getenv(\"RELEASE_KEYSTORE_PASSWORD\")\n"
+                  "            keyAlias System.getenv(\"RELEASE_KEY_ALIAS\")\n"
+                  "            keyPassword System.getenv(\"RELEASE_KEY_PASSWORD\")\n"
+                  "        }\n"
+                  "    }"
+              )
+              content = re.sub(r"(android\s*\{)", r"\1\n" + signing_block, content, count=1)
 
           # 2. Enable minify & shrinkResources in release buildType
           if "minifyEnabled true" not in content:
-              # Find release buildType and add minify/shrink/proguard
               content = re.sub(
-                  r'(buildTypes\s*\{\s*release\s*\{)',
-                  r'\1\n            minifyEnabled true\n            shrinkResources true\n            proguardFiles getDefaultProguardFile(\'proguard-android-optimize.txt\'), \'proguard-rules.pro\'',
+                  r"(buildTypes\s*\{\s*release\s*\{)",
+                  r"\1\n            minifyEnabled true\n            shrinkResources true\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'",
                   content,
                   count=1
               )
@@ -213,8 +210,8 @@ jobs:
           # 3. Signing config reference
           if "signingConfig signingConfigs.release" not in content:
               content = re.sub(
-                  r'(buildTypes\s*\{\s*release\s*\{)',
-                  r'\1\n            signingConfig signingConfigs.release',
+                  r"(buildTypes\s*\{\s*release\s*\{)",
+                  r"\1\n            signingConfig signingConfigs.release",
                   content,
                   count=1
               )
