@@ -182,12 +182,12 @@ jobs:
 
           content = gradle_file.read_text(encoding="utf-8")
 
-          # 1. Add signingConfigs block if missing
+          # 1. Add signingConfigs block if missing (keystore at project root -> ../../ from android/app/)
           if "signingConfigs" not in content:
               signing_block = (
                   "    signingConfigs {\n"
                   "        release {\n"
-                  "            storeFile file(\"../release-keystore.jks\")\n"
+                  "            storeFile file(\"../../release-keystore.jks\")\n"
                   "            storePassword System.getenv(\"RELEASE_KEYSTORE_PASSWORD\")\n"
                   "            keyAlias System.getenv(\"RELEASE_KEY_ALIAS\")\n"
                   "            keyPassword System.getenv(\"RELEASE_KEY_PASSWORD\")\n"
@@ -197,7 +197,6 @@ jobs:
               content = re.sub(r"(android\s*\{)", r"\1\n" + signing_block, content, count=1)
 
           # 2. Ensure release buildType has minifyEnabled + shrinkResources + proguard + signingConfig
-          # Strategy: find or create release block inside buildTypes
           release_block = (
               "        release {\n"
               "            minifyEnabled true\n"
