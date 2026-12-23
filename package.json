@@ -1,0 +1,17 @@
+{
+  "name": "gift-exchange-party",
+  "version": "2.0.0",
+  "private": true,
+  "description": "交換禮物派對 8 合 1 — Capacitor Android APK 打包專案",
+  "scripts": {
+    "cap:add": "npx cap add android",
+    "cap:sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/android": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}

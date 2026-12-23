@@ -1,0 +1,256 @@
+name: Build Android APK (Release)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup JDK 17 (AGP 8 compatible)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Prepare Android SDK
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKMGR=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Check project files
+        run: |
+          if [ ! -f "package.json" ]; then
+            echo "::error::找不到 package.json！"
+            ls -la
+            exit 1
+          fi
+
+      - name: Install Capacitor dependencies
+        run: npm install --omit=dev
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Configure app name, permissions, and portrait mode
+        run: |
+          python3 - <<'PY'
+          import re
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              xml = f.read()
+
+          vibrate_perm = '    <uses-permission android:name="android.permission.VIBRATE" />'
+          if "android.permission.VIBRATE" not in xml:
+              xml = xml.replace("<application", vibrate_perm + "\n\n    <application", 1)
+
+          if "android:screenOrientation=" not in xml:
+              xml = xml.replace(
+                  'android:name=".MainActivity"',
+                  'android:name=".MainActivity"\n            android:screenOrientation="portrait"',
+                  1
+              )
+
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              f.write(xml)
+
+          strings_path = "android/app/src/main/res/values/strings.xml"
+          with open(strings_path, "r", encoding="utf-8") as f:
+              sxml = f.read()
+
+          app_name = "交換禮物小遊戲"
+          sxml = re.sub(r'<string name="app_name">.*?</string>', f'<string name="app_name">{app_name}</string>', sxml)
+          sxml = re.sub(r'<string name="title_activity_main">.*?</string>', f'<string name="title_activity_main">{app_name}</string>', sxml)
+
+          with open(strings_path, "w", encoding="utf-8") as f:
+              f.write(sxml)
+          PY
+
+      - name: Apply custom festive app icon
+        run: |
+          if [ -f "www/icon.png" ]; then
+            python3 -c "import PIL" 2>/dev/null || python3 -m pip install -q --break-system-packages pillow
+            python3 - <<'PY'
+          import os
+          from PIL import Image, ImageDraw
+
+          src = Image.open("www/icon.png").convert("RGBA")
+          w, h = src.size
+          side = min(w, h)
+          left, top = (w - side) // 2, (h - side) // 2
+          src = src.crop((left, top, left + side, top + side))
+
+          corners = [src.getpixel((4, 4)), src.getpixel((side - 5, 4)), src.getpixel((4, side - 5)), src.getpixel((side - 5, side - 5))]
+          bg_rgb = tuple(sum(c[i] for c in corners) // 4 for i in range(3))
+          bg_hex = "#{:02X}{:02X}{:02X}".format(*bg_rgb)
+
+          res_root = "android/app/src/main/res"
+
+          densities = {
+              "mdpi":    (48,  108),
+              "hdpi":    (72,  162),
+              "xhdpi":   (96,  216),
+              "xxhdpi":  (144, 324),
+              "xxxhdpi": (192, 432),
+          }
+
+          for dpi, (leg_sz, adp_sz) in densities.items():
+              dpath = os.path.join(res_root, f"mipmap-{dpi}")
+              if not os.path.isdir(dpath):
+                  continue
+
+              sq = src.resize((leg_sz, leg_sz), Image.Resampling.LANCZOS)
+              sq.save(os.path.join(dpath, "ic_launcher.png"))
+
+              mask = Image.new("L", (leg_sz, leg_sz), 0)
+              ImageDraw.Draw(mask).ellipse((0, 0, leg_sz - 1, leg_sz - 1), fill=255)
+              rd = Image.new("RGBA", (leg_sz, leg_sz), (0, 0, 0, 0))
+              rd.paste(sq, (0, 0), mask)
+              rd.save(os.path.join(dpath, "ic_launcher_round.png"))
+
+              fg = Image.new("RGBA", (adp_sz, adp_sz), bg_rgb + (255,))
+              inner_sz = int(adp_sz * 0.80)
+              inner = src.resize((inner_sz, inner_sz), Image.Resampling.LANCZOS)
+              fmask = Image.new("L", (inner_sz, inner_sz), 255)
+              fpx = fmask.load()
+              for yy in range(inner_sz):
+                  for xx in range(inner_sz):
+                      d_edge = min(xx, yy, inner_sz - 1 - xx, inner_sz - 1 - yy)
+                      fade = min(1.0, d_edge / (inner_sz * 0.14))
+                      fpx[xx, yy] = int(255 * (fade * fade * (3 - 2 * fade)))
+              offset = (adp_sz - inner_sz) // 2
+              fg.paste(inner, (offset, offset), fmask)
+              fg.save(os.path.join(dpath, "ic_launcher_foreground.png"))
+
+          values_dir = os.path.join(res_root, "values")
+          os.makedirs(values_dir, exist_ok=True)
+          with open(os.path.join(values_dir, "ic_launcher_background.xml"), "w", encoding="utf-8") as f:
+              f.write(f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">{bg_hex}</color>\n</resources>\n')
+
+          anydpi_dir = os.path.join(res_root, "mipmap-anydpi-v26")
+          os.makedirs(anydpi_dir, exist_ok=True)
+          adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background" />
+              <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+          </adaptive-icon>
+          '''
+          for fname in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              with open(os.path.join(anydpi_dir, fname), "w", encoding="utf-8") as f:
+                  f.write(adaptive_xml)
+          PY
+          fi
+
+      - name: Sync web assets to Android
+        run: npx cap sync android
+
+      - name: Configure Release signing & shrink APK size
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          build_gradle = Path("android/app/build.gradle")
+          if not build_gradle.exists():
+              raise SystemExit("android/app/build.gradle not found")
+
+          content = build_gradle.read_text(encoding="utf-8")
+
+          # 1. Add signingConfigs block before android block if missing
+          if "signingConfigs" not in content:
+              signing_block = '''
+android {
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("RELEASE_KEYSTORE_FILE") ?: file("${project.rootDir}/../release-keystore.jks"))
+            storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD") ?: ""
+            keyAlias System.getenv("RELEASE_KEY_ALIAS") ?: ""
+            keyPassword System.getenv("RELEASE_KEY_PASSWORD") ?: ""
+        }
+    }
+'''
+              content = content.replace("android {", signing_block, 1)
+
+          # 2. Enable minify & shrinkResources in release buildType
+          if "minifyEnabled true" not in content:
+              content = content.replace(
+                  "buildTypes {\n        release {",
+                  "buildTypes {\n        release {\n            minifyEnabled true\n            shrinkResources true\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'"
+              )
+          else:
+              # Already has minify, ensure shrinkResources
+              if "shrinkResources true" not in content:
+                  content = content.replace(
+                      "minifyEnabled true",
+                      "minifyEnabled true\n            shrinkResources true"
+                  )
+
+          # 3. Signing config reference
+          if "signingConfig signingConfigs.release" not in content:
+              content = content.replace(
+                  "buildTypes {\n        release {",
+                  "buildTypes {\n        release {\n            signingConfig signingConfigs.release"
+              )
+
+          build_gradle.write_text(content, encoding="utf-8")
+          print("build.gradle configured for release + shrink")
+          PY
+
+      - name: Create ProGuard rules
+        run: |
+          cat > android/app/proguard-rules.pro <<'EOF'
+          # Gift Exchange Party - ProGuard rules
+          -keep class com.getcapacitor.** { *; }
+          -keep class org.apache.cordova.** { *; }
+          -keep public class * extends android.app.Activity
+          -keep public class * extends android.app.Application
+          -keep public class * extends android.app.Service
+          -keep public class * extends android.content.BroadcastReceiver
+          -keep public class * extends android.content.ContentProvider
+          -keep public class * extends android.view.View {
+              public <init>(android.content.Context);
+              public <init>(android.content.Context, android.util.AttributeSet);
+              public <init>(android.content.Context, android.util.AttributeSet, int);
+              public void set*(**);
+          }
+          -keepclassmembers class ** implements android.os.Parcelable {
+              public static final android.os.Parcelable$Creator *;
+          }
+          -keep class androidx.** { *; }
+          -dontnote **
+          -dontwarn **
+          EOF
+
+      - name: Build Release APK
+        env:
+          RELEASE_KEYSTORE_FILE: ${{ secrets.RELEASE_KEYSTORE_FILE }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gift-exchange-party-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
