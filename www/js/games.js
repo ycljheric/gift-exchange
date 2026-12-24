@@ -3,18 +3,26 @@
 // ========================================================================
 
 // ======================== 輔助繪圖：動態大小計算 ========================
-function getSquareCanvasSize(containerId, maxPx = 300) {
-    const container = document.getElementById(containerId);
-    const availW = container ? (container.clientWidth || maxPx) : maxPx;
-    const vhCap = Math.max(225, Math.min(maxPx, Math.floor(appHeight() * 0.43)));
-    return Math.max(210, Math.min(availW, vhCap));
+// 正方形轉盤：寬高取舞台能容納的最大值，多出的高度留在機台框內
+function fitSquareBoard(containerId, canvas) {
+    const box = document.getElementById(containerId);
+    const card = box ? box.closest('.game-card') : null;
+    if (!box || !card) return 300;
+    card.style.minHeight = '';
+    box.style.height = canvas.style.height = '0px';
+    const chrome = card.offsetHeight;
+    const stageH = gameStageHeight();
+    const size = Math.max(210, Math.min(box.clientWidth || 300, Math.floor(stageH - chrome), 420));
+    box.style.height = size + 'px';
+    card.style.minHeight = Math.min(stageH, size + chrome + 120) + 'px';
+    return size;
 }
 
 // ======================== 模式 0：皇家俄羅斯輪盤 ========================
 function resizeRouletteCanvas() {
     const canvas = document.getElementById('rouletteCanvas');
     if (!canvas) return;
-    const size = getSquareCanvasSize('rouletteContainer', 300);
+    const size = fitSquareBoard('rouletteContainer', canvas);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(size * dpr);
     canvas.height = Math.round(size * dpr);
@@ -542,7 +550,7 @@ function startRouletteSpin(winnerId) {
 function resizeWheelCanvas() {
     const canvas = document.getElementById('wheelCanvas');
     if (!canvas) return;
-    const size = getSquareCanvasSize('wheelContainer', 300);
+    const size = fitSquareBoard('wheelContainer', canvas);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(size * dpr);
     canvas.height = Math.round(size * dpr);
@@ -1133,7 +1141,7 @@ function renderMoleGrid() {
     const lawn = document.getElementById('moleBoardBox');
     if (lawn) lawn.classList.remove('mole-shake');
     grid.innerHTML = Array.from({ length: 9 }, (_, i) => `
-        <div class="relative aspect-square overflow-visible flex items-end justify-center select-none">
+        <div class="relative overflow-visible flex items-end justify-center select-none">
             <div class="mole-hole-pit absolute inset-x-1 bottom-1 h-[78%] rounded-[1.35rem] border-2 border-amber-950/80"></div>
             <div id="mole-slot-${i}" class="relative w-full h-full flex items-end justify-center pb-2.5 overflow-hidden rounded-b-[1.25rem] z-10"></div>
             <div class="mole-rim-front absolute inset-x-0.5 bottom-0 h-[20%] rounded-b-[1.35rem] rounded-t-[45%] border-t-2 border-amber-500/45 z-20 pointer-events-none flex items-center justify-center">
@@ -1143,6 +1151,19 @@ function renderMoleGrid() {
             <div id="mole-hammer-${i}" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none origin-center z-30 drop-shadow-2xl">${MOLE_HAMMER_SVG}</div>
         </div>
     `).join('');
+    fitMoleGrid(grid);
+}
+
+function fitMoleGrid(grid) {
+    const cells = [...grid.children];
+    const card = grid.closest('.game-card');
+    const badge = document.getElementById('moleHintBadge');
+    if (!card || !cells.length || !cells[0].offsetWidth) return;
+    cells.forEach(c => { c.style.height = '0px'; });
+    const chrome = card.offsetHeight + (badge ? badge.offsetHeight + 8 : 0);
+    const cellW = cells[0].offsetWidth;
+    const cellH = Math.max(cellW, Math.min(cellW * 1.6, Math.floor((gameStageHeight() - chrome) / 3)));
+    cells.forEach(c => { c.style.height = cellH + 'px'; });
 }
 
 function startMoleGame(winnerId) {
@@ -1160,7 +1181,7 @@ function startMoleGame(winnerId) {
     let tickCount = 0;
     let lastBeep = 0;
 
-    if (hintWrap) hintWrap.classList.remove('hidden');
+    if (hintWrap) hintWrap.classList.remove('invisible');
 
     function showMole(idx, personId, isFinal = false) {
         if (activeIdx >= 0 && activeIdx !== idx) {
@@ -1185,7 +1206,7 @@ function startMoleGame(winnerId) {
             board.removeEventListener('mousedown', onWhack);
             board.removeEventListener('touchstart', onWhack);
         }
-        if (hintWrap) hintWrap.classList.add('hidden');
+        if (hintWrap) hintWrap.classList.add('invisible');
     }
 
     function onWhack(e) {
@@ -1295,8 +1316,8 @@ function initLadderView() {
     const canvas = document.getElementById('ladderCanvas');
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth - 20 : 320) || 320, 340);
-    const h = Math.max(255, Math.min(295, Math.floor(appHeight() * 0.40)));
+    const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth - 20 : 320) || 320, 420);
+    const h = fitCanvasHeight(canvas, 255, 580);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';

@@ -400,3 +400,15 @@ i[class*="fa-"] > svg { display: inline-block; width: 1em; height: 1em; vertical
 }
 .setting-toggle > span:first-child { display: inline-flex; }
 .setting-toggle.is-off { background: #A8A29E; }
+
+/* 遊戲舞台撐滿手機畫面 */
+#game-roulette .game-card, #game-wheel .game-card { display: flex; flex-direction: column; align-items: center; }
+.board-footer {
+    padding: 4px 0;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.25em;
+    text-align: center;
+}
+#slotBoard .slot-tile > div { width: 3rem; height: 3rem; }
+#slotBoard .slot-tile > span { font-size: 11px; }

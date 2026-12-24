@@ -246,18 +246,19 @@
                 </div>
 
                 <!-- 中央遊戲舞台容器 -->
-                <div class="flex-1 flex items-center justify-center my-2 min-h-[290px] relative">
+                <div id="gameStage" class="flex-1 flex items-center justify-center my-2 min-h-[290px] relative">
 
                     <!-- 模式 0: 俄羅斯輪盤 (賭場胡桃木立體滾球) -->
                     <div id="game-roulette" class="game-view w-full flex flex-col items-center justify-center relative">
-                        <div class="w-full max-w-[330px] rounded-[2rem] bg-gradient-to-b from-emerald-900/95 via-emerald-950 to-stone-950 p-3 border-[3px] border-amber-400/80 shadow-[0_20px_40px_rgba(0,0,0,0.38),inset_0_2px_0_rgba(254,240,138,0.4)] flex flex-col items-center relative overflow-hidden">
+                        <div class="game-card w-full max-w-[420px] justify-between rounded-[2rem] bg-gradient-to-b from-emerald-900/95 via-emerald-950 to-stone-950 p-3 border-[3px] border-amber-400/80 shadow-[0_20px_40px_rgba(0,0,0,0.38),inset_0_2px_0_rgba(254,240,138,0.4)] flex flex-col items-center relative overflow-hidden">
                             <div class="w-full flex items-center justify-between px-2 pb-1 text-[10px] font-black text-amber-200/90 tracking-wider">
                                 <span><i class="fa-solid fa-crown mr-1 text-amber-400"></i>皇家俄羅斯輪盤</span>
                                 <span id="rouletteStatusText" class="bg-black/35 border border-amber-400/30 px-2 py-0.5 rounded-full text-amber-100">準備投球</span>
                             </div>
-                            <div id="rouletteContainer" class="relative w-full max-w-[300px] aspect-square flex items-center justify-center">
-                                <canvas id="rouletteCanvas" class="w-full h-full"></canvas>
+                            <div id="rouletteContainer" class="relative w-full flex items-center justify-center">
+                                <canvas id="rouletteCanvas"></canvas>
                             </div>
+                            <div class="board-footer text-amber-200/80">♠ ♥ ROYAL ROULETTE ♣ ♦</div>
                         </div>
                     </div>
 
@@ -266,24 +267,26 @@
                         <div id="dartHintBadge" class="hidden absolute -top-2 z-20 bg-stone-900/90 text-amber-300 text-xs font-black px-3.5 py-1 rounded-full shadow-lg border border-amber-400/70 pointer-events-none animate-pulse modal-blur">
                             點擊轉盤射出飛鏢！
                         </div>
-                        <div class="w-full max-w-[330px] rounded-[2rem] bg-gradient-to-b from-amber-900 via-stone-900 to-stone-950 p-3 border-[3px] border-amber-400/80 shadow-[0_18px_36px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(254,240,138,0.45)] flex items-center justify-center">
-                            <div id="wheelContainer" class="relative w-full max-w-[300px] aspect-square flex items-center justify-center">
-                                <canvas id="wheelCanvas" class="w-full h-full cursor-crosshair touch-none"></canvas>
+                        <div class="game-card w-full max-w-[420px] rounded-[2rem] bg-gradient-to-b from-amber-900 via-stone-900 to-stone-950 p-3 border-[3px] border-amber-400/80 shadow-[0_18px_36px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(254,240,138,0.45)] flex flex-col items-center justify-between">
+                            <div class="board-footer text-amber-200">🎯 幸運飛鏢轉盤 🎯</div>
+                            <div id="wheelContainer" class="relative w-full flex items-center justify-center">
+                                <canvas id="wheelCanvas" class="cursor-crosshair touch-none"></canvas>
                                 <div class="absolute w-11 h-11 rounded-full bg-gradient-to-br from-rose-400 via-festive-red to-festive-deepRed border-[3.5px] border-amber-100 shadow-[0_6px_16px_rgba(0,0,0,0.45),inset_0_2px_4px_rgba(255,255,255,0.45)] flex items-center justify-center pointer-events-none z-10">
                                     <span class="w-3.5 h-3.5 rounded-full bg-amber-200/90 shadow-inner"></span>
                                 </div>
                             </div>
+                            <div class="board-footer text-amber-200/80">★ ★ ★</div>
                         </div>
                     </div>
 
                     <!-- 模式 2: 隨機打地鼠 -->
                     <div id="game-mole" class="game-view hidden w-full">
-                        <div id="moleHintBadge" class="hidden text-center mb-2">
+                        <div id="moleHintBadge" class="invisible text-center mb-2">
                             <span class="inline-block bg-stone-900/90 text-amber-300 text-xs font-black px-3.5 py-1 rounded-full shadow-lg border border-amber-400/60 animate-pulse">
                                 點擊畫面揮槌抓地鼠！
                             </span>
                         </div>
-                        <div id="moleBoardBox" class="mole-lawn rounded-[2rem] p-3.5 border-[4px] border-amber-800/85 cursor-pointer select-none relative">
+                        <div id="moleBoardBox" class="game-card mole-lawn rounded-[2rem] p-3.5 border-[4px] border-amber-800/85 cursor-pointer select-none relative">
                             <div id="moleBulbs" class="absolute inset-[5px] pointer-events-none" aria-hidden="true"></div>
                             <div class="mole-banner">★ 打地鼠大作戰 ★</div>
                             <div class="h-2 mx-2 mb-1.5 rounded-full bg-emerald-950/50 overflow-hidden">
@@ -298,7 +301,7 @@
 
                     <!-- 模式 3: 爬梯子（火藥引信） -->
                     <div id="game-ladder" class="game-view hidden w-full">
-                        <div class="rounded-[2rem] p-2.5 bg-gradient-to-b from-stone-800 via-stone-900 to-red-950 border-[3px] border-orange-500 shadow-[0_0_20px_rgba(249,115,22,0.55),0_14px_28px_rgba(0,0,0,0.35),inset_0_2px_0_rgba(253,186,116,0.35)] w-full flex flex-col items-center">
+                        <div class="rounded-[2rem] p-2.5 game-card bg-gradient-to-b from-stone-800 via-stone-900 to-red-950 border-[3px] border-orange-500 shadow-[0_0_20px_rgba(249,115,22,0.55),0_14px_28px_rgba(0,0,0,0.35),inset_0_2px_0_rgba(253,186,116,0.35)] w-full flex flex-col items-center">
                             <div class="w-full flex items-center justify-between px-2.5 pb-1 text-[10px] font-black text-amber-200">
                                 <span><i class="fa-solid fa-fire text-orange-400 mr-1 animate-marquee-blink"></i>火藥引信爬梯</span>
                                 <span id="ladderStatusText" class="bg-black/40 border border-orange-400/40 px-2 py-0.5 rounded-full">等待點火</span>
@@ -309,7 +312,7 @@
 
                     <!-- 模式 4: 小瑪莉機台 -->
                     <div id="game-slot" class="game-view hidden w-full">
-                        <div class="slot-cabinet rounded-[2rem] p-3 border-[4px] border-festive-gold relative">
+                        <div class="game-card slot-cabinet rounded-[2rem] p-3 border-[4px] border-festive-gold relative">
                             <div class="flex items-center justify-between px-2 pb-1.5">
                                 <div class="flex gap-1.5">
                                     <span class="slot-led animate-marquee-blink"></span>
@@ -321,7 +324,7 @@
                                     <span class="slot-led animate-marquee-blink"></span>
                                 </div>
                             </div>
-                            <div id="slotBoard" class="grid grid-cols-4 gap-1.5 relative aspect-square max-w-[300px] mx-auto">
+                            <div id="slotBoard" class="grid grid-cols-4 grid-rows-4 gap-1.5 relative w-full">
                                 <!-- 由 JS 動態產生外框跑馬燈格子 -->
                             </div>
                         </div>
@@ -329,7 +332,7 @@
 
                     <!-- 模式 5: 夜市彈珠台 -->
                     <div id="game-pinball" class="game-view hidden w-full">
-                        <div class="bg-gradient-to-b from-amber-800 via-amber-900 to-amber-950 rounded-[2rem] p-2.5 border-[4px] border-festive-gold shadow-[0_18px_36px_rgba(0,0,0,0.42),inset_0_2px_0_rgba(254,240,138,0.4)] relative">
+                        <div class="game-card bg-gradient-to-b from-amber-800 via-amber-900 to-amber-950 rounded-[2rem] p-2.5 border-[4px] border-festive-gold shadow-[0_18px_36px_rgba(0,0,0,0.42),inset_0_2px_0_rgba(254,240,138,0.4)] relative">
                             <div class="flex items-center justify-between px-2 pb-1 text-[10px] font-black text-amber-200 tracking-wider">
                                 <span>🏮 夜市復古彈珠台</span>
                                 <span id="pinballStatusText" class="bg-black/30 px-2 py-0.5 rounded-full text-amber-100">準備拉桿發射！</span>
@@ -340,7 +343,7 @@
 
                     <!-- 模式 6: 夾娃娃機 -->
                     <div id="game-claw" class="game-view hidden w-full">
-                        <div class="claw-cabinet rounded-[2rem] p-2.5 border-[4px] border-amber-300 relative">
+                        <div class="game-card claw-cabinet rounded-[2rem] p-2.5 border-[4px] border-amber-300 relative">
                             <div class="flex items-center justify-between px-2 pb-1.5 text-[10px] font-black text-amber-100">
                                 <span class="tracking-wide"><i class="fa-solid fa-star text-amber-300 mr-1 animate-marquee-blink"></i>幸運夾娃娃機</span>
                                 <span id="clawStatusText" class="bg-black/30 border border-white/20 px-2.5 py-0.5 rounded-full">等待開始</span>
@@ -385,7 +388,7 @@
 
                     <!-- 模式 7: 捕魚模式 -->
                     <div id="game-fish" class="game-view hidden w-full">
-                        <div class="pond-frame rounded-[2rem] p-2.5 border-[3px] border-amber-300/80 relative">
+                        <div class="game-card pond-frame rounded-[2rem] p-2.5 border-[3px] border-amber-300/80 relative">
                             <div class="flex items-center justify-between px-2 pb-1.5 text-[10px] font-black text-amber-100">
                                 <span><i class="fa-solid fa-water text-cyan-300 mr-1"></i>庭院幸運撈魚池</span>
                                 <span id="fishStatusText" class="bg-black/35 border border-cyan-200/25 px-2.5 py-0.5 rounded-full text-cyan-100">等待開始</span>

@@ -33,6 +33,18 @@ function renderSlotBoard() {
         }
     }
     board.innerHTML = html;
+    fitSlotBoard(board);
+}
+
+function fitSlotBoard(board) {
+    const card = board.closest('.game-card');
+    if (!card || !board.offsetWidth) return;
+    board.style.height = '0px';
+    board.style.overflow = 'hidden';
+    const chrome = card.offsetHeight;
+    const w = board.offsetWidth;
+    board.style.height = Math.max(Math.min(w, 300), Math.min(w * 1.45, Math.floor(gameStageHeight() - chrome))) + 'px';
+    board.style.overflow = '';
 }
 
 function startSlotGame(winnerId) {
@@ -155,8 +167,8 @@ function initPinballView() {
     const canvas = document.getElementById('pinballCanvas');
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth - 20 : 320) || 320, 340);
-    const h = Math.max(360, Math.min(445, Math.floor(appHeight() * 0.52)));
+    const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth - 20 : 320) || 320, 420);
+    const h = fitCanvasHeight(canvas, 360, 620);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';
@@ -358,6 +370,20 @@ function drawPinballFrame(ball, springPull, winnerIdx) {
             ctx.font = `900 ${Math.min(11 * dpr, slotW * 0.24)}px "Noto Sans TC", sans-serif`;
             ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
             ctx.fillText(getName(id), cx, h - 5 * dpr);
+
+            // 不能抽的格子（自己或第一位抽獎者）蓋上禁止記號
+            if (!getEligibleTargets().includes(id)) {
+                ctx.fillStyle = 'rgba(15,23,42,0.55)';
+                ctx.fillRect(sx + 1, slotY, slotW - 2, slotH);
+                const mark = Math.max(4 * dpr, Math.min(slotW * 0.26, 12 * dpr));
+                ctx.strokeStyle = '#F87171';
+                ctx.lineWidth = Math.max(1.5 * dpr, mark * 0.24);
+                ctx.beginPath();
+                ctx.arc(cx, cy, mark, 0, Math.PI * 2);
+                ctx.moveTo(cx - mark * 0.7, cy - mark * 0.7);
+                ctx.lineTo(cx + mark * 0.7, cy + mark * 0.7);
+                ctx.stroke();
+            }
         }
     }
 
@@ -458,6 +484,7 @@ function startPinballGame(winnerId) {
     let lastBounce = 0;
     let landedSlotIdx = -1;
     let finalWinnerId = winnerId;
+    let hopping = false;    // 掉進不能抽的格子後，正彈往中獎格
 
     // peak：出手最高速度；exit：離開弧道時的速度
     const powerConfigs = [
@@ -531,13 +558,13 @@ function startPinballGame(winnerId) {
             const STEPS = 4;
             const step = dt / STEPS;
             if (ball.y > deepestY + 6 * dpr || !deepestAt) { deepestY = ball.y; deepestAt = now; }
-            if (now - deepestAt > 3000) {
+            if (!hopping && now - deepestAt > 3000) {
                 freeUntil = now + 350;
                 deepestAt = now;
                 ball.vx = (playableW / 2 - ball.x) * 0.8;
                 ball.vy = 90 * dpr;
             }
-            const free = now < freeUntil;
+            const free = hopping || now < freeUntil;
             for (let sub = 0; sub < STEPS && phase === 'physics'; sub++) {
             ball.vy += gravity * step;
             ball.x += ball.vx * step;
@@ -623,12 +650,28 @@ function startPinballGame(winnerId) {
                 ball.x = playableW - 14 * dpr - ballR; ball.vx = -Math.max(170 * dpr, Math.abs(ball.vx) * 1.12);
             }
 
-            if (ball.y >= h - slotH + 4 * dpr) {
+            if (ball.y >= h - slotH + 4 * dpr && ball.vy > 0) {
                 const slotW = playableW / n;
-                landedSlotIdx = Math.max(0, Math.min(n - 1, Math.floor(ball.x / slotW)));
-                const naturalId = availableGifts[landedSlotIdx];
-                const eligible = getEligibleTargets();
-                finalWinnerId = eligible.includes(naturalId) ? naturalId : winnerId;
+                const idx = Math.max(0, Math.min(n - 1, Math.floor(ball.x / slotW)));
+                const naturalId = availableGifts[idx];
+                if (!hopping && !getEligibleTargets().includes(naturalId)) {
+                    // 這格不能抽：從格口彈起，沿拋物線落進中獎格
+                    hopping = true;
+                    const targetX = (availableGifts.indexOf(winnerId) + 0.5) * slotW;
+                    const rise = 46 * dpr;
+                    const up = Math.sqrt(2 * gravity * rise);
+                    const airTime = 2 * up / gravity;
+                    ball.y = h - slotH + 4 * dpr;
+                    ball.vy = -up;
+                    ball.vx = (targetX - ball.x) / airTime;
+                    addPinballImpact(ball.x, ball.y, '#F87171', true);
+                    SoundManager.play('pinball_bumper', { pan });
+                    triggerHaptic(20);
+                    if (status) status.textContent = `${getName(naturalId)} 這格不能抽，彈開！`;
+                    continue;
+                }
+                finalWinnerId = hopping ? winnerId : naturalId;
+                landedSlotIdx = availableGifts.indexOf(finalWinnerId);
                 phase = 'settle'; phaseStart = now;
                 settleFrom = { x: ball.x, y: ball.y };
                 SoundManager.play('pinball_slot', { pan });
@@ -856,8 +899,8 @@ function initClawView() {
     const canvas = document.getElementById('clawCanvas');
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth : 320) || 320, 340);
-    const h = Math.max(255, Math.min(295, Math.floor(appHeight() * 0.39)));
+    const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth : 320) || 320, 420);
+    const h = fitCanvasHeight(canvas, 255, 560);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';
@@ -1436,8 +1479,8 @@ function initFishView() {
     const canvas = document.getElementById('fishCanvas');
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth : 320) || 320, 340);
-    const h = Math.max(260, Math.min(305, Math.floor(appHeight() * 0.41)));
+    const w = Math.min((canvas.parentElement ? canvas.parentElement.clientWidth : 320) || 320, 420);
+    const h = fitCanvasHeight(canvas, 260, 580);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';

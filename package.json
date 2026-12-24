@@ -1,6 +1,6 @@
 {
   "name": "gift-exchange-party",
-  "version": "2.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "交換禮物派對 8 合 1 — Capacitor Android APK 打包專案",
   "scripts": {

@@ -90,6 +90,21 @@ function appHeight() {
     return Math.min(window.innerHeight, shell ? shell.clientHeight : window.innerHeight);
 }
 
+// ======================== 依手機畫面撐滿遊戲舞台 ========================
+// 舞台可用高度；尚未顯示時以畫面高度估算
+function gameStageHeight() {
+    const el = document.getElementById('gameStage');
+    return el && el.clientHeight ? el.clientHeight : Math.floor(appHeight() * 0.6);
+}
+
+// 遊戲畫布該有多高：舞台高度扣掉機台外框（先把畫布縮成 0，量到的才是外框本身）
+function fitCanvasHeight(canvas, min, max) {
+    canvas.style.height = '0px';
+    const card = canvas.closest('.game-card');
+    const chrome = card ? card.offsetHeight : 60;
+    return Math.max(min, Math.min(max, Math.floor(gameStageHeight() - chrome)));
+}
+
 // ======================== 設定視窗 ========================
 const DURATION_ITEMS = [
     ['roulette', '🎡 俄羅斯輪盤'], ['wheel', '🎯 射飛鏢轉盤'], ['mole', '🔨 隨機打地鼠'], ['ladder', '🪜 爬梯子'],

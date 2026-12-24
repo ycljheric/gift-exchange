@@ -184,6 +184,11 @@ jobs:
           cat >> android/app/build.gradle <<'EOF'
 
           android {
+              // versionName（手機上看到的版本）取自 package.json；versionCode 是內部序號，每次打包遞增
+              defaultConfig {
+                  versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER"))
+                  versionName new groovy.json.JsonSlurper().parse(file("../../package.json")).version
+              }
               signingConfigs {
                   release {
                       storeFile file("../../release-keystore.jks")
