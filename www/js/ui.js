@@ -36,25 +36,27 @@ document.getElementById('confirmOkBtn').addEventListener('click', () => {
     closeConfirm();
 });
 
-function updateHeaderToggleUI() {
+function updateSettingsToggleUI() {
     const muteBtn = document.getElementById('muteBtn');
     const muteIcon = document.getElementById('muteIcon');
     if (muteBtn && muteIcon) {
         muteBtn.classList.toggle('is-off', isMuted);
         muteIcon.innerHTML = isMuted ? getIcon('volume-xmark') : getIcon('volume-high');
+        document.getElementById('muteText').textContent = isMuted ? '關閉' : '開啟';
     }
     const hapticBtn = document.getElementById('hapticBtn');
     const hapticIcon = document.getElementById('hapticIcon');
     if (hapticBtn && hapticIcon) {
         hapticBtn.classList.toggle('is-off', !isHapticOn);
         hapticIcon.innerHTML = isHapticOn ? getIcon('mobile-screen-button') : getIcon('ban');
+        document.getElementById('hapticText').textContent = isHapticOn ? '開啟' : '關閉';
     }
 }
 
 function toggleMute() {
     isMuted = !isMuted;
     savePrefs();
-    updateHeaderToggleUI();
+    updateSettingsToggleUI();
     if (!isMuted) SoundManager.play('ui_click', { volume: 0.7 });
     showToast(isMuted ? '音效已靜音' : '音效已開啟', isMuted ? '🔇' : '🔊');
 }
@@ -62,7 +64,7 @@ function toggleMute() {
 function toggleHaptic() {
     isHapticOn = !isHapticOn;
     savePrefs();
-    updateHeaderToggleUI();
+    updateSettingsToggleUI();
     if (isHapticOn) {
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
             try { navigator.vibrate(25); } catch (e) {}
@@ -86,4 +88,58 @@ function triggerHaptic(pattern = 18) {
 function appHeight() {
     const shell = document.querySelector('.app-shell');
     return Math.min(window.innerHeight, shell ? shell.clientHeight : window.innerHeight);
+}
+
+// ======================== 設定視窗 ========================
+const DURATION_ITEMS = [
+    ['roulette', '🎡 俄羅斯輪盤'], ['wheel', '🎯 射飛鏢轉盤'], ['mole', '🔨 隨機打地鼠'], ['ladder', '🪜 爬梯子'],
+    ['slot', '🎰 小瑪莉機台'], ['pinball', '🔮 夜市彈珠台'], ['claw', '🧸 夾娃娃機'], ['fish', '🎣 捕魚模式']
+];
+
+// 輪盤與夾娃娃需要較長的動畫時間
+function minDuration(mode) {
+    return (mode === 'roulette' || mode === 'claw') ? 5 : 2;
+}
+
+function formatDuration(mode, value) {
+    return mode === 'pinball' ? `${value} 排` : `${value} 秒`;
+}
+
+function renderDurationSettings() {
+    document.getElementById('durationLockedHint').classList.toggle('hidden', !isPlaying);
+    document.getElementById('durationSettings').innerHTML = DURATION_ITEMS.map(([mode, name]) => {
+        const rows = mode === 'pinball';
+        const value = rows ? pinballRows : modeDurations[mode];
+        return `<label class="block py-1.5">
+            <span class="flex justify-between text-xs font-bold text-stone-700">
+                <span>${name}${rows ? '（釘子排數）' : ''}</span>
+                <span id="duration-${mode}" class="text-festive-darkRed font-black">${formatDuration(mode, value)}</span>
+            </span>
+            <input type="range" min="${rows ? 3 : minDuration(mode)}" max="${rows ? 15 : 30}" step="1" value="${value}"
+                ${isPlaying ? 'disabled' : ''} oninput="onDurationChange('${mode}', this.value)"
+                class="w-full accent-festive-red cursor-pointer">
+        </label>`;
+    }).join('');
+}
+
+function onDurationChange(mode, val) {
+    const value = parseInt(val, 10);
+    if (mode === 'pinball') {
+        pinballRows = value;
+        if (stage === 2 && currentMode === 'pinball' && !isPlaying) initPinballView();
+    } else {
+        modeDurations[mode] = value;
+    }
+    document.getElementById(`duration-${mode}`).textContent = formatDuration(mode, value);
+    savePrefs();
+}
+
+function openSettings() {
+    renderDurationSettings();
+    updateSettingsToggleUI();
+    document.getElementById('settingsModal').classList.remove('hidden');
+}
+
+function closeSettings() {
+    document.getElementById('settingsModal').classList.add('hidden');
 }

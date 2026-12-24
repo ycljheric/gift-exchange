@@ -97,18 +97,11 @@
                 <h1 class="text-[13px] font-black tracking-tight flex items-center gap-1 truncate drop-shadow-sm">
                     <span class="text-base leading-none">🎁</span>
                     <span>交換禮物派對</span>
-                    <span class="text-[9px] font-black bg-amber-300 text-festive-deepRed px-1.5 py-0.5 rounded-full ml-0.5 shadow-sm">8合1</span>
                 </h1>
 
-                <!-- 獨立控制：震動回饋開關 + 靜音開關 -->
-                <div class="flex items-center gap-1 shrink-0">
-                    <button id="hapticBtn" onclick="toggleHaptic()" title="開關震動回饋" aria-label="開關震動回饋" class="header-pill-btn">
-                        <span id="hapticIcon"></span>
-                    </button>
-                    <button id="muteBtn" onclick="toggleMute()" title="開關音效" aria-label="開關音效" class="header-pill-btn">
-                        <span id="muteIcon"></span>
-                    </button>
-                </div>
+                <button onclick="openSettings()" title="設定" aria-label="設定" class="header-pill-btn shrink-0">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
             </div>
         </header>
 
@@ -143,10 +136,6 @@
                             <i class="fa-solid fa-plus mr-1"></i>加入
                         </button>
                     </div>
-                    <p class="text-[11px] text-stone-500 flex items-start gap-1.5">
-                        <i class="fa-solid fa-circle-info mt-0.5 text-amber-500 shrink-0"></i>
-                        <span>預設每人自備 1 份禮物，採用「連鎖閉環（哈密頓迴圈）」抽獎，保證不抽到自己且人人接龍！</span>
-                    </p>
                 </div>
 
                 <!-- 名單管理：選擇、命名、儲存 -->
@@ -254,19 +243,6 @@
                         </div>
                     </div>
 
-                    <!-- 抽獎時長 / 彈珠台釘子排數設定 -->
-                    <div class="card-glass flex items-center gap-2.5 rounded-2xl px-3.5 py-1.5">
-                        <span id="durationLabel" class="text-[11px] font-black text-stone-600 flex items-center gap-1 shrink-0">
-                            <i class="fa-regular fa-clock text-festive-red"></i>
-                            時長
-                        </span>
-                        <input id="durationRange" type="range" min="5" max="30" step="1" value="10"
-                            oninput="onDurationChange(this.value)"
-                            class="flex-1 accent-festive-red cursor-pointer h-1.5 bg-amber-100 rounded-lg">
-                        <span id="durationValue" class="text-xs font-black text-festive-darkRed bg-amber-50 border border-amber-300/70 px-2 py-0.5 rounded-lg w-12 text-center shrink-0">
-                            10 秒
-                        </span>
-                    </div>
                 </div>
 
                 <!-- 中央遊戲舞台容器 -->
@@ -308,7 +284,13 @@
                             </span>
                         </div>
                         <div id="moleBoardBox" class="mole-lawn rounded-[2rem] p-3.5 border-[4px] border-amber-800/85 cursor-pointer select-none relative">
-                            <div id="moleGrid" class="grid grid-cols-3 gap-2.5">
+                            <div id="moleBulbs" class="absolute inset-[5px] pointer-events-none" aria-hidden="true"></div>
+                            <div class="mole-banner">★ 打地鼠大作戰 ★</div>
+                            <div class="h-2 mx-2 mb-1.5 rounded-full bg-emerald-950/50 overflow-hidden">
+                                <div id="moleTimeBar" class="mole-timebar h-full w-full rounded-full"></div>
+                            </div>
+                            <div id="moleCountdown" class="mole-countdown" aria-hidden="true"></div>
+                            <div id="moleGrid" class="relative grid grid-cols-3 gap-2.5">
                                 <!-- 由 JS 動態產生 3x3 洞口 -->
                             </div>
                         </div>
@@ -316,12 +298,12 @@
 
                     <!-- 模式 3: 爬梯子（火藥引信） -->
                     <div id="game-ladder" class="game-view hidden w-full">
-                        <div class="rounded-[2rem] p-2.5 bg-gradient-to-b from-amber-200 via-amber-100 to-orange-100 border-[3px] border-amber-700/60 shadow-[0_14px_28px_rgba(120,53,15,0.25),inset_0_2px_0_rgba(255,255,255,0.75)] w-full flex flex-col items-center">
-                            <div class="w-full flex items-center justify-between px-2.5 pb-1 text-[10px] font-black text-amber-900">
-                                <span><i class="fa-solid fa-fire text-orange-600 mr-1"></i>火藥引信爬梯</span>
-                                <span id="ladderStatusText" class="bg-amber-900/10 px-2 py-0.5 rounded-full">等待點火</span>
+                        <div class="rounded-[2rem] p-2.5 bg-gradient-to-b from-stone-800 via-stone-900 to-red-950 border-[3px] border-orange-500 shadow-[0_0_20px_rgba(249,115,22,0.55),0_14px_28px_rgba(0,0,0,0.35),inset_0_2px_0_rgba(253,186,116,0.35)] w-full flex flex-col items-center">
+                            <div class="w-full flex items-center justify-between px-2.5 pb-1 text-[10px] font-black text-amber-200">
+                                <span><i class="fa-solid fa-fire text-orange-400 mr-1 animate-marquee-blink"></i>火藥引信爬梯</span>
+                                <span id="ladderStatusText" class="bg-black/40 border border-orange-400/40 px-2 py-0.5 rounded-full">等待點火</span>
                             </div>
-                            <canvas id="ladderCanvas" class="w-full rounded-2xl shadow-inner border border-amber-300/70"></canvas>
+                            <canvas id="ladderCanvas" class="w-full rounded-2xl shadow-inner border border-orange-400/60"></canvas>
                         </div>
                     </div>
 
@@ -363,7 +345,7 @@
                                 <span class="tracking-wide"><i class="fa-solid fa-star text-amber-300 mr-1 animate-marquee-blink"></i>幸運夾娃娃機</span>
                                 <span id="clawStatusText" class="bg-black/30 border border-white/20 px-2.5 py-0.5 rounded-full">等待開始</span>
                             </div>
-                            <div class="relative rounded-2xl overflow-hidden border-[3px] border-white/75 bg-sky-50 shadow-[inset_0_4px_12px_rgba(0,0,0,0.2)]">
+                            <div class="relative rounded-2xl overflow-hidden border-[3px] border-white/75 bg-indigo-950 shadow-[inset_0_4px_12px_rgba(0,0,0,0.2)]">
                                 <canvas id="clawCanvas" class="w-full block touch-none"></canvas>
                                 <!-- 開獎揭曉層：掉入洞口後才顯示 -->
                                 <div id="clawRevealBox" class="hidden absolute inset-0 bg-black/55 modal-blur flex flex-col items-center justify-center p-4 z-20">
@@ -508,6 +490,38 @@
             <div class="flex gap-2 mt-4">
                 <button onclick="closeConfirm()" class="flex-1 bg-stone-100 hover:bg-stone-200 active:scale-95 text-stone-700 font-bold text-xs py-2.5 rounded-xl transition">取消</button>
                 <button id="confirmOkBtn" class="flex-1 bg-festive-red hover:bg-festive-darkRed active:scale-95 text-white font-bold text-xs py-2.5 rounded-xl transition">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 設定 -->
+    <div id="settingsModal" onclick="if (event.target === this) closeSettings()" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/60 modal-blur">
+        <div class="bg-white rounded-3xl w-full max-w-xs max-h-[85dvh] flex flex-col shadow-2xl border border-amber-200 animate-pop-in">
+            <div class="flex items-center justify-between px-5 pt-4 pb-2 shrink-0">
+                <h3 class="text-base font-black text-stone-800">設定</h3>
+                <button onclick="closeSettings()" aria-label="關閉" class="w-8 h-8 rounded-full bg-stone-100 text-stone-600 flex items-center justify-center active:scale-95">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="px-5 overflow-y-auto no-scrollbar">
+                <div class="flex items-center justify-between py-2">
+                    <span class="text-sm font-bold text-stone-700">音效</span>
+                    <button id="muteBtn" onclick="toggleMute()" class="setting-toggle">
+                        <span id="muteIcon"></span><span id="muteText"></span>
+                    </button>
+                </div>
+                <div class="flex items-center justify-between py-2">
+                    <span class="text-sm font-bold text-stone-700">震動回饋</span>
+                    <button id="hapticBtn" onclick="toggleHaptic()" class="setting-toggle">
+                        <span id="hapticIcon"></span><span id="hapticText"></span>
+                    </button>
+                </div>
+                <h4 class="text-xs font-black text-festive-darkRed border-t border-amber-200 pt-3 mt-1 mb-1">遊戲時長</h4>
+                <p id="durationLockedHint" class="hidden text-[11px] text-stone-500">抽獎進行中，時長暫時無法調整</p>
+                <div id="durationSettings"></div>
+            </div>
+            <div class="px-5 pt-2 pb-4 shrink-0">
+                <button onclick="closeSettings()" class="w-full bg-festive-red hover:bg-festive-darkRed active:scale-95 text-white font-bold text-sm py-2.5 rounded-xl transition">完成</button>
             </div>
         </div>
     </div>

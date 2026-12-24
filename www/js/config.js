@@ -22,7 +22,9 @@ let currentMode = 'roulette';
 const CROWD_LIMIT = 25;
 const CROWD_LIMITED_MODES = ['roulette', 'pinball'];
 const CROWD_FALLBACK_MODE = 'mole';
+// 目前這一局使用的秒數；各玩法的設定值存在 modeDurations
 let gameDurationSec = 10;
+const modeDurations = { roulette: 10, wheel: 10, mole: 10, ladder: 10, slot: 10, claw: 10, fish: 10 };
 let pinballRows = 7;
 let isPlaying = false;
 let isMuted = false;
@@ -77,7 +79,7 @@ const clawState = {
     rafId: null,
     deadline: 0,
     lastTime: 0,
-    lastMoveSfx: 0
+    idleRafId: null
 };
 
 // 捕魚狀態
@@ -122,17 +124,24 @@ const SOUND_FILES = {
     mole_pop:       'mole_pop.mp3',
     mole_whack:     'mole_whack.mp3',
     ladder_fuse:    'ladder_fuse.mp3',
+    ladder_ignite:  'ladder_ignite.mp3',
+    ladder_pop:     'ladder_pop.mp3',
+    ladder_boom:    'ladder_boom.mp3',
     slot_step:      'slot_step.mp3',
     slot_win:       'slot_win.mp3',
     pinball_launch: 'pinball_launch.mp3',
     pinball_peg:    'pinball_peg.mp3',
     pinball_bumper: 'pinball_bumper.mp3',
     pinball_slot:   'pinball_slot.mp3',
-    claw_move:      'claw_move.mp3',
+    claw_button:    'claw_button.mp3',
+    claw_coin:      'claw_coin.mp3',
     claw_drop:      'claw_drop.mp3',
     claw_grab:      'claw_grab.mp3',
     claw_slip:      'claw_slip.mp3',
     claw_chute:     'claw_chute.mp3',
+    claw_bonk:      'claw_bonk.mp3',
+    claw_beep:      'claw_beep.mp3',
+    claw_win:       'claw_win.mp3',
     fish_splash:    'fish_splash.mp3',
     fish_catch:     'fish_catch.mp3',
     reveal:         'reveal.mp3',

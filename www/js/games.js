@@ -1046,9 +1046,92 @@ function startWheelSpin(winnerId) {
 }
 
 // ======================== 模式 2：隨機打地鼠 ========================
+// 穿地鼠裝的參加者：毛茸茸身體 + 頭像臉 + 扒在洞口的小手
+function moleMarkup(avatarSvg, isFinal) {
+    return `
+        <div class="relative w-[88%] aspect-square ${isFinal ? 'mole-squash' : 'animate-mole-pop'}">
+            <svg class="absolute inset-0 w-full h-full" viewBox="0 0 100 100" aria-hidden="true">
+                <circle cx="22" cy="17" r="11" fill="#8B5A34"/><circle cx="22" cy="17" r="5.5" fill="#F9A8B8"/>
+                <circle cx="78" cy="17" r="11" fill="#8B5A34"/><circle cx="78" cy="17" r="5.5" fill="#F9A8B8"/>
+                <path d="M9 100V48C9 22 27 8 50 8s41 14 41 40v52z" fill="#8B5A34"/>
+                <path d="M19 40C23 24 35 16 50 15" fill="none" stroke="#B9855A" stroke-width="4" stroke-linecap="round"/>
+                <ellipse cx="50" cy="90" rx="25" ry="18" fill="#E7C49C"/>
+            </svg>
+            <div class="absolute left-[21%] top-[17%] w-[58%] aspect-square rounded-full overflow-hidden ${isFinal ? 'ring-4 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.95)]' : 'ring-2 ring-[#F3DCC0]'}">${avatarSvg}</div>
+            <svg class="absolute inset-0 w-full h-full" viewBox="0 0 100 100" aria-hidden="true">
+                <g fill="#F9A8B8" stroke="#9D4F62" stroke-width="1.5">
+                    <ellipse cx="20" cy="77" rx="12" ry="8.5"/><ellipse cx="80" cy="77" rx="12" ry="8.5"/>
+                </g>
+                <path d="M15 79v5M20 80v5M25 79v5M75 79v5M80 80v5M85 79v5" stroke="#FFF7ED" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+        </div>
+    `;
+}
+
+// 充氣玩具槌
+const MOLE_HAMMER_SVG = `
+    <svg class="mole-hammer-toy" viewBox="0 0 100 100" aria-hidden="true">
+        <rect x="46" y="44" width="11" height="52" rx="5.5" fill="#FBBF24" stroke="#92400E" stroke-width="2.5"/>
+        <rect x="46" y="78" width="11" height="6" fill="#3B82F6"/>
+        <rect x="14" y="12" width="74" height="38" rx="12" fill="#EF4444" stroke="#7F1D1D" stroke-width="3"/>
+        <rect x="8" y="9" width="17" height="44" rx="7" fill="#FDE047" stroke="#92400E" stroke-width="3"/>
+        <rect x="77" y="9" width="17" height="44" rx="7" fill="#FDE047" stroke="#92400E" stroke-width="3"/>
+        <path d="M31 20h38" stroke="#FCA5A5" stroke-width="5" stroke-linecap="round"/>
+        <path d="M51 24l3 7 8 .6-6 5 2 8-7-4.4-7 4.4 2-8-6-5 8-.6z" fill="#FEF9C3"/>
+    </svg>`;
+
+// 打中瞬間：衝擊波、爆炸星、「碰！」、飛散星星與暈眩星
+function moleBurstMarkup() {
+    const colors = ['#FDE047', '#FB7185', '#34D399', '#60A5FA', '#FFFFFF'];
+    const bits = Array.from({ length: 14 }, (_, i) => {
+        const a = (i / 14) * Math.PI * 2;
+        const d = 52 + (i % 3) * 18;
+        return `<span class="mole-bit" style="--dx:${(Math.cos(a) * d).toFixed(0)}px;--dy:${(Math.sin(a) * d).toFixed(0)}px;color:${colors[i % colors.length]}">★</span>`;
+    }).join('');
+    const dizzy = [0, 1, 2].map(i => `<span class="mole-dizzy" style="animation-delay:-${(i * 0.3).toFixed(1)}s">✦</span>`).join('');
+    return `
+        <span class="mole-ring"></span>
+        <svg class="absolute w-[120%] h-[120%] animate-star-burst" viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M50 2l9 26 24-14-12 25 27 8-27 10 14 25-26-12-9 27-9-27-26 12 14-25-27-10 27-8-12-25 24 14z" fill="#FDE047" stroke="#F97316" stroke-width="3"/>
+        </svg>
+        ${bits}${dizzy}
+        <span class="mole-pow">碰！</span>
+    `;
+}
+
+// 外框跑馬燈
+function renderMoleBulbs() {
+    const box = document.getElementById('moleBulbs');
+    if (!box || box.childElementCount) return;
+    const colors = ['#FDE047', '#FB7185', '#FFFFFF', '#60A5FA'];
+    const spots = [];
+    for (let i = 0; i <= 12; i++) spots.push([4 + i * 7.67, 0], [4 + i * 7.67, 100]);
+    for (let i = 1; i <= 11; i++) spots.push([0, i * 8.33], [100, i * 8.33]);
+    box.innerHTML = spots.map(([x, y], i) =>
+        `<span class="mole-bulb" style="left:${x}%;top:${y}%;color:${colors[i % colors.length]};animation-delay:-${((i % 3) * 0.3).toFixed(1)}s"></span>`
+    ).join('');
+}
+
+function setMoleTimer(ratio, sec) {
+    const bar = document.getElementById('moleTimeBar');
+    if (bar) bar.style.width = (Math.max(0, Math.min(1, ratio)) * 100).toFixed(1) + '%';
+    const num = document.getElementById('moleCountdown');
+    if (num) {
+        const text = sec > 0 && sec <= 3 ? String(sec) : '';
+        if (num.dataset.value !== text) {
+            num.dataset.value = text;
+            num.innerHTML = text ? `<span>${text}</span>` : '';
+        }
+    }
+}
+
 function renderMoleGrid() {
     const grid = document.getElementById('moleGrid');
     if (!grid) return;
+    renderMoleBulbs();
+    setMoleTimer(1, 0);
+    const lawn = document.getElementById('moleBoardBox');
+    if (lawn) lawn.classList.remove('mole-shake');
     grid.innerHTML = Array.from({ length: 9 }, (_, i) => `
         <div class="relative aspect-square overflow-visible flex items-end justify-center select-none">
             <div class="mole-hole-pit absolute inset-x-1 bottom-1 h-[78%] rounded-[1.35rem] border-2 border-amber-950/80"></div>
@@ -1056,10 +1139,8 @@ function renderMoleGrid() {
             <div class="mole-rim-front absolute inset-x-0.5 bottom-0 h-[20%] rounded-b-[1.35rem] rounded-t-[45%] border-t-2 border-amber-500/45 z-20 pointer-events-none flex items-center justify-center">
                 <span id="mole-name-${i}" class="text-[9.5px] font-black text-amber-100 drop-shadow truncate max-w-[90%] px-1"></span>
             </div>
-            <div id="mole-burst-${i}" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none z-[25]">
-                <div class="text-4xl font-black text-amber-300 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] animate-star-burst">💥</div>
-            </div>
-            <div id="mole-hammer-${i}" class="hidden absolute inset-0 flex items-center justify-center text-7xl pointer-events-none origin-center z-30 drop-shadow-2xl">🔨</div>
+            <div id="mole-burst-${i}" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none z-[25]"></div>
+            <div id="mole-hammer-${i}" class="hidden absolute inset-0 flex items-center justify-center pointer-events-none origin-center z-30 drop-shadow-2xl">${MOLE_HAMMER_SVG}</div>
         </div>
     `).join('');
 }
@@ -1077,6 +1158,7 @@ function startMoleGame(winnerId) {
     let activePersonId = availableGifts[0];
     let stopped = false;
     let tickCount = 0;
+    let lastBeep = 0;
 
     if (hintWrap) hintWrap.classList.remove('hidden');
 
@@ -1094,11 +1176,7 @@ function startMoleGame(winnerId) {
         if (!slot) return;
         const p = participants.find(x => x.id === personId);
         const svg = p ? getAvatarSvg(p) : '';
-        slot.innerHTML = `
-            <div class="w-[78%] aspect-square flex items-center justify-center ${isFinal ? 'scale-105' : 'animate-mole-pop'}">
-                <div class="w-full h-full rounded-full overflow-hidden shadow-xl ${isFinal ? 'ring-4 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.9)]' : 'ring-2 ring-white/90'}">${svg}</div>
-            </div>
-        `;
+        slot.innerHTML = moleMarkup(svg, isFinal);
         if (nameEl) nameEl.textContent = getName(personId);
     }
 
@@ -1127,7 +1205,12 @@ function startMoleGame(winnerId) {
             hammer.classList.add('animate-hammer-hit');
         }
         const burst = document.getElementById(`mole-burst-${finalIdx}`);
-        if (burst) burst.classList.remove('hidden');
+        if (burst) {
+            burst.innerHTML = moleBurstMarkup();
+            burst.classList.remove('hidden');
+        }
+        setMoleTimer(0, 0);
+        if (board) board.classList.add('mole-shake');
 
         SoundManager.play('mole_whack', { pan: ((finalIdx % 3) - 1) * 0.45 });
         triggerHaptic([24, 18, 30]);
@@ -1148,6 +1231,11 @@ function startMoleGame(winnerId) {
         const elapsed = performance.now() - startTime;
         const remainSec = Math.max(0, (duration - elapsed) / 1000);
         if (hintSpan) hintSpan.textContent = `點擊畫面揮槌抓地鼠！(${remainSec.toFixed(1)}s)`;
+
+        const sec = Math.ceil(remainSec);
+        setMoleTimer(remainSec * 1000 / duration, sec);
+        if (sec <= 3 && sec > 0 && sec !== lastBeep) SoundManager.play('claw_beep', { last: sec === 1 });
+        lastBeep = sec;
 
         if (elapsed >= duration) {
             stopped = true;
@@ -1173,8 +1261,37 @@ function startMoleGame(winnerId) {
 let ladderRungs = [];
 let ladderBottomOrder = [];
 let ladderParticles = [];
+let ladderBlast = null;     // 爆炸起始資訊 { x, y, at }
+let ladderIdleId = null;
+
+function stopLadderIdle() {
+    if (ladderIdleId) {
+        cancelAnimationFrame(ladderIdleId);
+        ladderIdleId = null;
+    }
+}
+
+// 閒置時讓星星與火柴火苗持續閃動
+function startLadderIdle() {
+    stopLadderIdle();
+    let last = 0;
+    function idle(now) {
+        if (stage !== 2 || currentMode !== 'ladder' || isPlaying) {
+            ladderIdleId = null;
+            return;
+        }
+        if (now - last > 70) {
+            last = now;
+            drawLadder(null, null);
+        }
+        ladderIdleId = requestAnimationFrame(idle);
+    }
+    ladderIdleId = requestAnimationFrame(idle);
+}
 
 function initLadderView() {
+    stopLadderIdle();
+    ladderBlast = null;
     const canvas = document.getElementById('ladderCanvas');
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1218,6 +1335,122 @@ function initLadderView() {
         }
     }
     drawLadder(null, null);
+    startLadderIdle();
+}
+
+// 一段麻繩引信：陰影、繩芯、交錯的紅黃纏線、高光
+function drawFuseCord(ctx, x1, y1, x2, y2, dpr) {
+    const line = (color, width, dash, offset, dx, dy) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width * dpr;
+        ctx.setLineDash(dash.map(v => v * dpr));
+        ctx.lineDashOffset = offset * dpr;
+        ctx.beginPath();
+        ctx.moveTo(x1 + dx * dpr, y1 + dy * dpr);
+        ctx.lineTo(x2 + dx * dpr, y2 + dy * dpr);
+        ctx.stroke();
+    };
+    ctx.lineCap = 'round';
+    line('rgba(0,0,0,0.45)', 7, [], 0, 2, 2.5);
+    line('#6B4423', 7, [], 0, 0, 0);
+    line('#D9B77E', 5, [], 0, 0, 0);
+    ctx.lineCap = 'butt';
+    line('#9A6B3A', 5, [2.5, 4.5], 0, 0, 0);
+    line('#DC2626', 5, [1.4, 12.6], 4, 0, 0);
+    line('rgba(255,247,214,0.55)', 1.2, [], 0, -1, -1);
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+}
+
+function drawLadderStar(ctx, x, y, outer, inner, points, rot) {
+    ctx.beginPath();
+    for (let i = 0; i < points * 2; i++) {
+        const r = i % 2 === 0 ? outer : inner;
+        const a = rot + (i / (points * 2)) * Math.PI * 2;
+        ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
+    ctx.closePath();
+}
+
+// 燒過的引信：遠處焦黑、靠近火頭的一段仍在發紅
+function drawBurnedFuse(ctx, pts, dpr, now) {
+    const trace = list => {
+        ctx.beginPath();
+        ctx.moveTo(list[0].x, list[0].y);
+        for (let i = 1; i < list.length; i++) ctx.lineTo(list[i].x, list[i].y);
+        ctx.stroke();
+    };
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#1C1917';
+    ctx.lineWidth = 6.5 * dpr;
+    trace(pts);
+    ctx.strokeStyle = 'rgba(234, 88, 12, 0.5)';
+    ctx.lineWidth = 2 * dpr;
+    trace(pts);
+
+    // 由火頭往回取一段熾熱的尾巴
+    let left = 90 * dpr;
+    const tail = [pts[pts.length - 1]];
+    for (let i = pts.length - 2; i >= 0 && left > 0; i--) {
+        const prev = tail[tail.length - 1];
+        const len = Math.hypot(pts[i].x - prev.x, pts[i].y - prev.y);
+        if (len <= left) {
+            tail.push(pts[i]);
+        } else {
+            tail.push({ x: prev.x + (pts[i].x - prev.x) * left / len, y: prev.y + (pts[i].y - prev.y) * left / len });
+        }
+        left -= len;
+    }
+    if (tail.length < 2) return;
+    const head = tail[0];
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.shadowColor = '#F97316';
+    ctx.shadowBlur = 14 * dpr;
+    [[0.35, 6, '#B91C1C'], [0.6, 4, '#F97316'], [1, 2, '#FEF08A']].forEach(([portion, width, color]) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width * dpr;
+        const count = Math.max(2, Math.ceil(tail.length * portion));
+        trace(tail.slice(0, count));
+    });
+    ctx.shadowBlur = 0;
+    for (let i = 0; i < 6; i++) {
+        const p = pts[Math.floor(((i * 0.618 + Math.floor(now / 90) * 0.137) % 1) * pts.length)];
+        if (!p || p === head) continue;
+        ctx.fillStyle = '#FB923C';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 1.8 * dpr, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+}
+
+// 火頭：放射狀火花 + 旋轉星芒
+function drawFuseHead(ctx, x, y, dpr, now) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = ctx.createRadialGradient(x, y, 2 * dpr, x, y, 46 * dpr);
+    glow.addColorStop(0, 'rgba(255, 237, 160, 0.85)');
+    glow.addColorStop(0.35, 'rgba(249, 115, 22, 0.45)');
+    glow.addColorStop(1, 'rgba(249, 115, 22, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(x, y, 46 * dpr, 0, Math.PI * 2); ctx.fill();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 11; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const len = (10 + Math.random() * 20) * dpr;
+        ctx.strokeStyle = i % 2 ? '#FEF08A' : '#FB923C';
+        ctx.lineWidth = (1 + Math.random()) * dpr;
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(a) * 5 * dpr, y + Math.sin(a) * 5 * dpr);
+        ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+        ctx.stroke();
+    }
+    ctx.fillStyle = '#FDBA74';
+    drawLadderStar(ctx, x, y, 13 * dpr, 5 * dpr, 7, now * 0.012);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(x, y, 4.5 * dpr, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
 }
 
 function drawLadder(pathPoints, highlightWinnerIdx) {
@@ -1226,13 +1459,22 @@ function drawLadder(pathPoints, highlightWinnerIdx) {
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = canvas.width, h = canvas.height;
+    const now = performance.now();
+    const blastAge = ladderBlast ? (now - ladderBlast.at) / 1000 : -1;
 
     const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#FFFBEB');
-    bg.addColorStop(0.5, '#FEF3C7');
-    bg.addColorStop(1, '#FDE68A');
+    bg.addColorStop(0, '#0B1026');
+    bg.addColorStop(0.55, '#312E81');
+    bg.addColorStop(1, '#7C2D12');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 30; i++) {
+        const tw = 0.5 + 0.5 * Math.sin(now * 0.003 + i * 2.1);
+        ctx.fillStyle = `rgba(254, 249, 195, ${0.15 + 0.6 * tw})`;
+        ctx.beginPath();
+        ctx.arc(((i * 0.618) % 1) * w, ((i * 0.381) % 1) * h * 0.75, (0.6 + tw) * dpr, 0, Math.PI * 2);
+        ctx.fill();
+    }
 
     const n = ladderBottomOrder.length;
     if (n === 0) return;
@@ -1242,156 +1484,212 @@ function drawLadder(pathPoints, highlightWinnerIdx) {
     const bottomY = h - 62 * dpr;
     const colStep = n > 1 ? (w - padX * 2) / (n - 1) : 0;
     const colX = i => (n === 1 ? w / 2 : padX + i * colStep);
+    // 人數多時縮小底部頭像，避免互相重疊
+    const r = n > 1 ? Math.max(3.5 * dpr, Math.min(15 * dpr, colStep * 0.38)) : 15 * dpr;
+    const showNames = n === 1 || colStep >= 30 * dpr;
+    const revealed = highlightWinnerIdx !== null;   // 爆炸前終點一律蓋住
 
-    ctx.lineCap = 'round';
-    for (let i = 0; i < n; i++) {
-        const x = colX(i);
-        ctx.strokeStyle = 'rgba(120, 53, 15, 0.22)';
-        ctx.lineWidth = 6 * dpr;
-        ctx.beginPath(); ctx.moveTo(x + 1.5 * dpr, topY); ctx.lineTo(x + 1.5 * dpr, bottomY); ctx.stroke();
-
-        ctx.strokeStyle = '#92400E';
-        ctx.lineWidth = 4 * dpr;
-        ctx.beginPath(); ctx.moveTo(x, topY); ctx.lineTo(x, bottomY); ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(254, 243, 199, 0.55)';
-        ctx.lineWidth = 1.2 * dpr;
-        ctx.beginPath(); ctx.moveTo(x - 0.8 * dpr, topY); ctx.lineTo(x - 0.8 * dpr, bottomY); ctx.stroke();
+    ctx.save();
+    if (blastAge >= 0 && blastAge < 0.45) {
+        const k = (1 - blastAge / 0.45) * 7 * dpr;
+        ctx.translate((Math.random() - 0.5) * k, (Math.random() - 0.5) * k);
     }
 
-    ladderRungs.forEach(r => {
-        const y = topY + (bottomY - topY) * r.yRatio;
-        const x1 = colX(r.col), x2 = colX(r.col + 1);
-        ctx.strokeStyle = 'rgba(120, 53, 15, 0.25)';
-        ctx.lineWidth = 5.5 * dpr;
-        ctx.beginPath(); ctx.moveTo(x1, y + 1.5 * dpr); ctx.lineTo(x2, y + 1.5 * dpr); ctx.stroke();
-        ctx.strokeStyle = '#B45309';
-        ctx.lineWidth = 3.8 * dpr;
-        ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+    const cordScale = n > 1 ? Math.max(0.45, Math.min(1, colStep / (28 * dpr))) : 1;
+    for (let i = 0; i < n; i++) drawFuseCord(ctx, colX(i), topY, colX(i), bottomY, dpr * cordScale);
+    const knot = Math.max(1.5 * dpr, Math.min(4.5 * dpr, colStep * 0.2));
+    ladderRungs.forEach(rg => {
+        const y = topY + (bottomY - topY) * rg.yRatio;
+        const x1 = colX(rg.col), x2 = colX(rg.col + 1);
+        drawFuseCord(ctx, x1, y, x2, y, dpr * cordScale);
+        [x1, x2].forEach(x => {
+            ctx.fillStyle = '#5B3A1C';
+            ctx.beginPath(); ctx.arc(x, y, knot, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#FCD34D';
+            ctx.lineWidth = 1 * dpr;
+            ctx.beginPath(); ctx.arc(x, y, knot * 0.55, 0, Math.PI * 2); ctx.stroke();
+        });
     });
 
+    if (pathPoints && pathPoints.length > 1) drawBurnedFuse(ctx, pathPoints, dpr, now);
+
+    // 起點：抽獎者頭像與點火火苗
     const topImg = getAvatarImage(currentDrawerId);
     if (topImg && topImg.complete) {
-        const r = 15 * dpr;
+        const tr = 15 * dpr, ty = topY - 24 * dpr;
         ctx.save();
-        ctx.beginPath(); ctx.arc(colX(0), topY - 22 * dpr, r + 2 * dpr, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(214,69,69,0.25)'; ctx.fill();
-        ctx.beginPath(); ctx.arc(colX(0), topY - 22 * dpr, r, 0, Math.PI * 2); ctx.clip();
-        ctx.drawImage(topImg, colX(0) - r, topY - 22 * dpr - r, r * 2, r * 2);
+        ctx.beginPath(); ctx.arc(colX(0), ty, tr, 0, Math.PI * 2); ctx.clip();
+        ctx.drawImage(topImg, colX(0) - tr, ty - tr, tr * 2, tr * 2);
         ctx.restore();
-        ctx.beginPath(); ctx.arc(colX(0), topY - 22 * dpr, r, 0, Math.PI * 2);
-        ctx.strokeStyle = '#D64545'; ctx.lineWidth = 2.8 * dpr; ctx.stroke();
+        ctx.beginPath(); ctx.arc(colX(0), ty, tr, 0, Math.PI * 2);
+        ctx.strokeStyle = '#FDE047'; ctx.lineWidth = 2.8 * dpr; ctx.stroke();
+    }
+    if (!pathPoints) {
+        const fl = 1 + 0.18 * Math.sin(now * 0.02) + 0.1 * Math.sin(now * 0.047);
+        ctx.save();
+        ctx.translate(colX(0), topY);
+        ctx.shadowColor = '#F97316';
+        ctx.shadowBlur = 14 * dpr;
+        [['#F97316', 1], ['#FEF08A', 0.55]].forEach(([color, k]) => {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(0, -13 * dpr * fl * k);
+            ctx.quadraticCurveTo(8 * dpr * k, -2 * dpr, 0, 4 * dpr * k);
+            ctx.quadraticCurveTo(-8 * dpr * k, -2 * dpr, 0, -13 * dpr * fl * k);
+            ctx.fill();
+        });
+        ctx.restore();
     }
 
-    for (let i = 0; i < n; i++) {
+    // 終點：每份禮物裝在炸彈外殼裡
+    // 中獎者最後畫，放大後才不會被旁邊蓋住
+    const order = Array.from({ length: n }, (_, i) => i)
+        .sort((a, b) => (a === highlightWinnerIdx) - (b === highlightWinnerIdx));
+    const baseR = r;
+    for (const i of order) {
         const id = ladderBottomOrder[i];
         const x = colX(i);
         const y = bottomY + 24 * dpr;
         const img = getAvatarImage(id);
-        const r = 15 * dpr;
         const isWin = highlightWinnerIdx === i;
+        const r = isWin ? Math.max(baseR, 14 * dpr) : baseR;
 
         if (isWin) {
-            const glow = ctx.createRadialGradient(x, y, r * 0.4, x, y, r * 1.9);
-            glow.addColorStop(0, 'rgba(250,204,21,0.85)');
-            glow.addColorStop(1, 'rgba(250,204,21,0)');
-            ctx.fillStyle = glow;
-            ctx.beginPath(); ctx.arc(x, y, r * 1.9, 0, Math.PI * 2); ctx.fill();
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(now * 0.002);
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.75)';
+            drawLadderStar(ctx, 0, 0, r * 2.2, r * 1.05, 12, 0);
+            ctx.fill();
+            ctx.restore();
         }
 
-        if (img && img.complete) {
+        ctx.fillStyle = '#111827';
+        ctx.beginPath(); ctx.arc(x, y, r + Math.min(4 * dpr, r * 0.28), 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#B45309';
+        ctx.fillRect(x - r * 0.27, y - r * 1.55, r * 0.54, r * 0.34);
+
+        if (!revealed) {
+            ctx.fillStyle = '#7F1D1D';
+            ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#FDE047';
+            ctx.font = `900 ${r * 1.35}px "Noto Sans TC", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('？', x, y + r * 0.06);
+        } else if (img && img.complete) {
             ctx.save();
             ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip();
             ctx.drawImage(img, x - r, y - r, r * 2, r * 2);
             ctx.restore();
-            ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
-            ctx.strokeStyle = isWin ? '#F59E0B' : '#FFFFFF';
-            ctx.lineWidth = (isWin ? 3.5 : 2) * dpr;
-            ctx.stroke();
         }
-        ctx.fillStyle = isWin ? '#9A3412' : '#44403C';
-        ctx.font = `900 ${11 * dpr}px "Noto Sans TC", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillText(getName(id), x, y + r + 4 * dpr);
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.strokeStyle = isWin ? '#FDE047' : '#EF4444';
+        ctx.lineWidth = isWin ? 3.5 * dpr : Math.min(2 * dpr, r * 0.16);
+        ctx.stroke();
+
+        if (revealed && (showNames || isWin)) {
+            ctx.font = `900 ${(isWin ? 12.5 : 11) * dpr}px "Noto Sans TC", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            const name = getName(id);
+            const half = ctx.measureText(name).width / 2 + 3 * dpr;
+            const tx = Math.max(half, Math.min(w - half, x));
+            ctx.lineWidth = 3 * dpr;
+            ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+            ctx.strokeText(name, tx, y + r + 6 * dpr);
+            ctx.fillStyle = isWin ? '#FDE047' : '#FFF7ED';
+            ctx.fillText(name, tx, y + r + 6 * dpr);
+        }
     }
 
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     ladderParticles.forEach(p => {
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r * dpr, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
     });
+    ctx.restore();
 
-    if (pathPoints && pathPoints.length > 1) {
+    if (pathPoints && pathPoints.length > 1 && highlightWinnerIdx === null) {
         const last = pathPoints[pathPoints.length - 1];
-        const now = performance.now();
+        drawFuseHead(ctx, last.x, last.y, dpr, now);
+    }
+    ctx.restore();
 
-        ctx.save();
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
-
-        ctx.strokeStyle = '#292524';
-        ctx.lineWidth = 6.5 * dpr;
-        ctx.beginPath();
-        ctx.moveTo(pathPoints[0].x, pathPoints[0].y);
-        for (let i = 1; i < pathPoints.length; i++) ctx.lineTo(pathPoints[i].x, pathPoints[i].y);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#EA580C';
-        ctx.lineWidth = 3.5 * dpr;
-        ctx.shadowColor = '#F97316';
-        ctx.shadowBlur = 10 * dpr;
-        ctx.stroke();
-
-        ctx.strokeStyle = '#FEF08A';
-        ctx.lineWidth = 1.6 * dpr;
-        ctx.shadowBlur = 0;
-        ctx.stroke();
-
-        if (highlightWinnerIdx === null) {
-            const pulse = 0.78 + 0.22 * Math.sin(now * 0.03);
-            const outerR = 16 * dpr * pulse, innerR = 7 * dpr * pulse;
-            ctx.save();
-            ctx.translate(last.x, last.y);
-            ctx.rotate(now * 0.01);
-            ctx.beginPath();
-            for (let i = 0; i < 14; i++) {
-                const r = i % 2 === 0 ? outerR : innerR;
-                const a = (i / 14) * Math.PI * 2;
-                if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-                else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-            }
-            ctx.closePath();
-            ctx.fillStyle = '#F97316'; ctx.strokeStyle = '#9A3412'; ctx.lineWidth = 1.4 * dpr;
-            ctx.fill(); ctx.stroke();
-
-            ctx.beginPath();
-            ctx.arc(0, 0, 5.2 * dpr * pulse, 0, Math.PI * 2);
-            ctx.fillStyle = '#FEF9C3'; ctx.fill();
-            ctx.beginPath();
-            ctx.arc(0, 0, 2.6 * dpr * pulse, 0, Math.PI * 2);
-            ctx.fillStyle = '#FFFFFF'; ctx.fill();
-            ctx.restore();
-        } else {
-            ctx.fillStyle = '#FDE047';
-            ctx.shadowColor = '#F97316';
-            ctx.shadowBlur = 16 * dpr;
-            ctx.beginPath();
-            ctx.arc(last.x, last.y, 9 * dpr, 0, Math.PI * 2);
-            ctx.fill();
+    if (blastAge >= 0) {
+        const { x, y } = ladderBlast;
+        if (blastAge < 0.6) {
+            const k = blastAge / 0.6;
+            ctx.strokeStyle = `rgba(254, 240, 138, ${1 - k})`;
+            ctx.lineWidth = 7 * (1 - k) * dpr + dpr;
+            ctx.beginPath(); ctx.arc(x, y, (12 + 150 * k) * dpr, 0, Math.PI * 2); ctx.stroke();
         }
+        if (blastAge < 0.18) {
+            ctx.fillStyle = `rgba(255, 251, 235, ${0.75 * (1 - blastAge / 0.18)})`;
+            ctx.fillRect(0, 0, w, h);
+        }
+        const s = Math.min(1, blastAge / 0.25);
+        const scale = s < 1 ? 0.3 + 0.95 * s : 1 + 0.25 * Math.max(0, 1 - (blastAge - 0.25) * 6);
+        ctx.save();
+        ctx.translate(w / 2, h * 0.42);
+        ctx.rotate(-0.12);
+        ctx.scale(scale, scale);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#F97316';
+        drawLadderStar(ctx, 0, 0, 66 * dpr, 40 * dpr, 13, 0);
+        ctx.fill();
+        ctx.font = `900 ${44 * dpr}px "Noto Sans TC", sans-serif`;
+        ctx.lineWidth = 7 * dpr;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#7F1D1D';
+        ctx.strokeText('轟！', 0, 0);
+        ctx.fillStyle = '#FEF08A';
+        ctx.fillText('轟！', 0, 0);
         ctx.restore();
     }
 }
 
+// 爆炸火花 / 煙火
+function spawnLadderBurst(x, y, count, speed, dpr) {
+    const colors = ['#FDE047', '#FB923C', '#F87171', '#34D399', '#60A5FA', '#F9A8D4'];
+    const base = colors[Math.floor(Math.random() * colors.length)];
+    for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + Math.random() * 0.3;
+        const v = speed * (0.35 + Math.random() * 0.65) * dpr;
+        ladderParticles.push({
+            x, y,
+            vx: Math.cos(a) * v,
+            vy: Math.sin(a) * v,
+            g: 120 * dpr,
+            r: 1.4 + Math.random() * 2.4,
+            life: 1.1 + Math.random() * 0.5,
+            decay: 1.1,
+            color: i % 3 === 0 ? '#FFFFFF' : base
+        });
+    }
+}
+
+function updateLadderParticles(dt) {
+    ladderParticles.forEach(p => {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += (p.g || 0) * dt;
+        p.life -= dt * (p.decay || 1.9);
+    });
+    ladderParticles = ladderParticles.filter(p => p.life > 0);
+}
+
 function startLadderGame(winnerId) {
     initLadderView();
+    stopLadderIdle();
     const canvas = document.getElementById('ladderCanvas');
     if (!canvas) return;
+    SoundManager.play('ladder_ignite', { pan: -0.4 });
     const status = document.getElementById('ladderStatusText');
     if (status) status.textContent = '引信燃燒中...';
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1439,6 +1737,8 @@ function startLadderGame(winnerId) {
     const startTime = performance.now();
     let prevTime = startTime;
     let lastTick = 0;
+    let lastSeg = 0;
+    let shots = [];
 
     function frame(now) {
         const dt = Math.min(0.05, (now - prevTime) / 1000);
@@ -1472,27 +1772,43 @@ function startLadderGame(winnerId) {
                 color: isSmoke ? 'rgba(120,113,108,0.45)' : (Math.random() < 0.5 ? '#FEF08A' : '#FB923C')
             });
         }
-        ladderParticles.forEach(p => {
-            p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 1.9;
-        });
-        ladderParticles = ladderParticles.filter(p => p.life > 0);
+        updateLadderParticles(dt);
 
-        if (now - lastTick > 140) {
-            const pan = (headX / w - 0.5) * 1.2;
-            playFuseSizzleSound(pan);
+        if (t < 1 && segIdx !== lastSeg) {
+            lastSeg = segIdx;
+            spawnLadderBurst(p0.x, p0.y, 12, 90, dpr);
+            SoundManager.play('ladder_pop', { pan: (headX / w - 0.5) * 1.2 });
+            triggerHaptic(8);
+        }
+        if (t < 1 && now - lastTick > 140) {
+            playFuseSizzleSound((headX / w - 0.5) * 1.2);
             lastTick = now;
         }
 
-        drawLadder(drawPts, t >= 1 ? winnerIdx : null);
-
-        if (t < 1) {
-            activeRafIds.ladder = requestAnimationFrame(frame);
-        } else {
-            activeRafIds.ladder = null;
+        if (t >= 1 && !ladderBlast) {
+            ladderBlast = { x: headX, y: bottomY + 24 * dpr, at: now };
+            spawnLadderBurst(headX, ladderBlast.y, 70, 230, dpr);
+            shots = [[0.28, 0.2, 0.22], [0.5, 0.74, 0.16], [0.75, 0.46, 0.12]];
+            SoundManager.play('ladder_boom');
+            triggerHaptic([40, 30, 60]);
             if (status) status.textContent = `抵達 ${getName(winnerId)}！`;
-            triggerHaptic(30);
-            setTimeout(() => finishRound(winnerId), 520);
         }
+        if (ladderBlast) {
+            const age = (now - ladderBlast.at) / 1000;
+            while (shots.length && age >= shots[0][0]) {
+                const [, sx, sy] = shots.shift();
+                spawnLadderBurst(sx * w, sy * h, 34, 130, dpr);
+                SoundManager.play('ladder_pop', { pan: (sx - 0.5) * 1.4, big: true });
+            }
+            if (age >= 1.7) {
+                activeRafIds.ladder = null;
+                finishRound(winnerId);
+                return;
+            }
+        }
+
+        drawLadder(drawPts, t >= 1 ? winnerIdx : null);
+        activeRafIds.ladder = requestAnimationFrame(frame);
     }
     activeRafIds.ladder = requestAnimationFrame(frame);
 }

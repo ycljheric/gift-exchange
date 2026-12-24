@@ -69,7 +69,6 @@ function renderStage2Controls() {
     const remainingText = document.getElementById('remainingText');
     const spinBtn = document.getElementById('spinBtn');
     const modeSelect = document.getElementById('modeSelect');
-    const durationRange = document.getElementById('durationRange');
 
     const isStarted = results.length > 0;
     select.innerHTML = participants.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
@@ -85,26 +84,6 @@ function renderStage2Controls() {
             opt.textContent = opt.disabled ? `${opt.dataset.label}（限 ${CROWD_LIMIT} 人）` : opt.dataset.label;
         });
     }
-    const durationLabel = document.getElementById('durationLabel');
-    if (durationRange) {
-        if (currentMode === 'pinball') {
-            if (durationLabel) durationLabel.innerHTML = '<i class="fa-solid fa-braille text-festive-red"></i> 排數';
-            durationRange.min = 3;
-            durationRange.max = 15;
-            durationRange.value = pinballRows;
-            document.getElementById('durationValue').textContent = `${pinballRows} 排`;
-        } else {
-            const minSec = (currentMode === 'roulette' || currentMode === 'claw') ? 5 : 2;
-            if (gameDurationSec < minSec) gameDurationSec = minSec;
-            if (durationLabel) durationLabel.innerHTML = '<i class="fa-regular fa-clock text-festive-red"></i> 時長';
-            durationRange.min = minSec;
-            durationRange.max = 30;
-            durationRange.value = gameDurationSec;
-            document.getElementById('durationValue').textContent = `${gameDurationSec} 秒`;
-        }
-        durationRange.disabled = isPlaying;
-    }
-
     const total = participants.length;
     const round = Math.min(results.length + 1, total);
     progressBadge.textContent = `第 ${round} / ${total} 位`;
@@ -129,23 +108,10 @@ function renderStage2Controls() {
     spinBtn.disabled = isPlaying || availableGifts.length === 0;
 }
 
-function onDurationChange(val) {
-    const label = document.getElementById('durationValue');
-    if (currentMode === 'pinball') {
-        pinballRows = Math.max(3, Math.min(15, parseInt(val, 10) || 7));
-        if (label) label.textContent = `${pinballRows} 排`;
-        if (!isPlaying) initPinballView();
-    } else {
-        const minSec = (currentMode === 'roulette' || currentMode === 'claw') ? 5 : 2;
-        const parsed = Math.max(minSec, Math.min(30, parseInt(val, 10) || 10));
-        gameDurationSec = parsed;
-        if (label) label.textContent = `${gameDurationSec} 秒`;
-    }
-}
-
 function startCurrentGame() {
     if (isPlaying || availableGifts.length === 0) return;
     cancelActiveLoops();
+    if (modeDurations[currentMode]) gameDurationSec = modeDurations[currentMode];
     SoundManager.ensure();
     triggerHaptic(20);
     const winnerId = pickValidWinner();

@@ -269,6 +269,38 @@ const SoundManager = (() => {
             burstNoise(out, t, 0.045, 'bandpass', 1100, 1.5, 0.26);
             tone(out, t + 0.03, 'sine', 540, 1180, 0.11, 0.15);
             tone(out, t + 0.11, 'sine', 820, 480, 0.12, 0.11);
+            // 玩具槌的「啾」聲與暈眩轉圈
+            tone(out, t + 0.05, 'square', 1250, 2300, 0.09, 0.05);
+            tone(out, t + 0.15, 'square', 2200, 900, 0.13, 0.045);
+            [0, 1, 2, 3].forEach(i => tone(out, t + 0.34 + i * 0.11, 'sine', 1568, 1175, 0.09, 0.06));
+        },
+        ladder_ignite(o) {
+            const out = getOutputNode(o.pan ?? 0, 0.2);
+            const t = ctx.currentTime;
+            burstNoise(out, t, 0.09, 'highpass', 3000, 1, 0.22);
+            burstNoise(out, t + 0.11, 0.45, 'bandpass', 1400, 0.8, 0.24);
+            tone(out, t + 0.11, 'triangle', 190, 90, 0.3, 0.1);
+        },
+        ladder_pop(o) {
+            const out = getOutputNode(o.pan ?? 0, 0.22);
+            const t = ctx.currentTime;
+            const k = o.big ? 1.6 : 1;
+            burstNoise(out, t, 0.04 * k, 'bandpass', 2600, 1.4, 0.2 * k);
+            tone(out, t, 'triangle', 620, 150, 0.08 * k, 0.11 * k);
+            for (let i = 0; i < (o.big ? 9 : 2); i++) {
+                burstNoise(out, t + 0.05 + Math.random() * 0.3 * k, 0.012, 'highpass', 4200, 1, 0.09);
+            }
+        },
+        ladder_boom(o) {
+            const out = getOutputNode(0, 0.4);
+            const t = ctx.currentTime;
+            burstNoise(out, t, 0.55, 'lowpass', 900, 0.7, 0.85);
+            burstNoise(out, t, 0.12, 'highpass', 1800, 0.8, 0.35);
+            tone(out, t, 'sine', 140, 34, 0.7, 0.6);
+            tone(out, t, 'triangle', 90, 40, 0.5, 0.3);
+            for (let i = 0; i < 16; i++) {
+                burstNoise(out, t + 0.25 + Math.random() * 0.85, 0.016, 'highpass', 3800, 1, 0.12);
+            }
         },
         ladder_fuse(o) {
             const out = getOutputNode(o.pan ?? 0, 0.12);
@@ -344,38 +376,82 @@ const SoundManager = (() => {
             burstNoise(out, t, 0.035, 'lowpass', 780, 1.2, 0.16);
             tone(out, t + 0.04, 'triangle', 660, 880, 0.16, 0.1);
         },
-        claw_move(o) {
-            const out = getOutputNode(o.pan ?? 0, 0.06);
+        claw_button(o) {
+            const out = getOutputNode(o.pan ?? 0, 0.04);
             const t = ctx.currentTime;
-            tone(out, t, 'sawtooth', 128, 134, 0.07, 0.024);
+            burstNoise(out, t, 0.014, 'highpass', 2200, 1, 0.16);
+            tone(out, t, 'square', 210, 150, 0.035, 0.07);
+        },
+        claw_coin(o) {
+            const out = getOutputNode(0, 0.2);
+            const t = ctx.currentTime;
+            [[0, 2489], [0.075, 3136], [0.19, 2794]].forEach(([d, f]) => {
+                tone(out, t + d, 'sine', f, f, 0.14, 0.13);
+                tone(out, t + d, 'sine', f * 1.47, f * 1.47, 0.09, 0.05);
+                burstNoise(out, t + d, 0.012, 'highpass', 5000, 1, 0.07);
+            });
+            [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => {
+                tone(out, t + 0.34 + i * 0.065, 'square', f, f, 0.09, 0.06);
+            });
         },
         claw_drop(o) {
             const out = getOutputNode(o.pan ?? 0, 0.16);
             const t = ctx.currentTime;
-            tone(out, t, 'triangle', 520, 210, 0.18, 0.14);
-            burstNoise(out, t, 0.04, 'bandpass', 1800, 2, 0.09);
+            burstNoise(out, t, 0.04, 'bandpass', 1400, 2, 0.2);
+            tone(out, t, 'square', 180, 90, 0.07, 0.09);
+            tone(out, t + 0.03, 'triangle', 1400, 320, 0.62, 0.1);
         },
         claw_grab(o) {
             const out = getOutputNode(o.pan ?? 0, 0.18);
             const t = ctx.currentTime;
-            burstNoise(out, t, 0.03, 'bandpass', 1600, 2.5, 0.2);
-            tone(out, t, 'triangle', 260, 420, 0.08, 0.18);
-            tone(out, t + 0.05, 'sine', 640, 740, 0.09, 0.08);
+            [0, 0.085].forEach(d => {
+                burstNoise(out, t + d, 0.035, 'bandpass', 2600, 4, 0.3);
+                tone(out, t + d, 'square', 320, 150, 0.05, 0.09);
+                tone(out, t + d, 'sine', 1870, 1760, 0.12, 0.06);
+            });
+            tone(out, t + 0.17, 'triangle', 330, 660, 0.14, 0.12);
         },
         claw_slip(o) {
             const out = getOutputNode(o.pan ?? 0, 0.22);
             const t = ctx.currentTime;
-            tone(out, t, 'triangle', 540, 180, 0.34, 0.18);
-            tone(out, t + 0.06, 'sine', 410, 145, 0.28, 0.1);
+            [[0, 392], [0.2, 370], [0.4, 349]].forEach(([d, f]) => {
+                tone(out, t + d, 'sawtooth', f, f * 0.97, 0.19, 0.07, 0.015);
+            });
+            tone(out, t + 0.6, 'sawtooth', 330, 196, 0.5, 0.08, 0.02);
+        },
+        claw_bonk(o) {
+            const out = getOutputNode(o.pan ?? 0, 0.2);
+            const t = ctx.currentTime;
+            tone(out, t, 'sine', 210, 80, 0.14, 0.28);
+            burstNoise(out, t, 0.045, 'lowpass', 850, 1.2, 0.2);
+        },
+        claw_beep(o) {
+            const out = getOutputNode(0, 0.05);
+            const t = ctx.currentTime;
+            const f = o.last ? 1760 : 1175;
+            tone(out, t, 'square', f, f, 0.11, 0.08);
         },
         claw_chute(o) {
-            const out = getOutputNode(-0.55, 0.25);
+            const out = getOutputNode(-0.55, 0.3);
             const t = ctx.currentTime;
-            [0, 0.09, 0.16].forEach((dt, i) => {
-                const s = Math.pow(0.7, i);
-                tone(out, t + dt, 'triangle', 240 - i * 35, 110, 0.09, 0.2 * s);
-                burstNoise(out, t + dt, 0.03, 'lowpass', 900, 1, 0.14 * s);
+            [0, 0.11, 0.2, 0.27, 0.33].forEach((dt, i) => {
+                const s = Math.pow(0.76, i);
+                tone(out, t + dt, 'triangle', 240 - i * 25, 100, 0.09, 0.24 * s);
+                burstNoise(out, t + dt, 0.035, 'lowpass', 1000, 1, 0.2 * s);
             });
+        },
+        claw_win(o) {
+            const out = getOutputNode(0, 0.3);
+            const t = ctx.currentTime;
+            [[0, 783.99], [0.1, 783.99], [0.2, 783.99], [0.3, 1046.5], [0.52, 880], [0.64, 1046.5], [0.76, 1318.51]].forEach(([d, f]) => {
+                const len = d >= 0.76 ? 0.45 : 0.13;
+                tone(out, t + d, 'square', f, f, len, 0.08);
+                tone(out, t + d, 'triangle', f * 0.5, f * 0.5, len, 0.1);
+            });
+            for (let i = 0; i < 8; i++) {
+                const f = 2093 + Math.random() * 1600;
+                tone(out, t + 0.8 + i * 0.05, 'sine', f, f, 0.12, 0.05);
+            }
         },
         fish_splash(o) {
             const out = getOutputNode(o.pan ?? 0, 0.28);
@@ -412,6 +488,93 @@ const SoundManager = (() => {
         },
     };
 
+    // ---------------- 夾娃娃機：持續馬達聲 + 機台背景音樂 ----------------
+    let machine = null;
+    const CLAW_MOTOR = { move: [92, 0.05], drop: [66, 0.062], lift: [120, 0.062] };
+    const CLAW_MELODY = [
+        659.25, 783.99, 880, 783.99, 659.25, 523.25, 587.33, 659.25,
+        587.33, 659.25, 783.99, 1046.5, 880, 783.99, 659.25, 0
+    ];
+    const CLAW_BASS = [130.81, 196, 174.61, 196];
+
+    function stopClawMachine() {
+        if (!machine) return;
+        const m = machine;
+        machine = null;
+        const t = ctx.currentTime;
+        [m.motorGain.gain, m.bus.gain].forEach(p => {
+            p.cancelScheduledValues(t);
+            p.setTargetAtTime(0.0001, t, 0.02);
+        });
+        setTimeout(() => {
+            try { m.osc.stop(); m.sub.stop(); m.lfo.stop(); } catch (e) {}
+            m.motorGain.disconnect();
+            m.bus.disconnect();
+        }, 140);
+    }
+
+    function startClawMachine() {
+        const t = ctx.currentTime;
+        const bus = ctx.createGain();
+        bus.connect(compressor);
+        const motorGain = ctx.createGain();
+        motorGain.gain.setValueAtTime(0.0001, t);
+        motorGain.connect(compressor);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(760, t);
+        const rattle = ctx.createGain();
+        rattle.gain.setValueAtTime(0.75, t);
+        filter.connect(rattle);
+        rattle.connect(motorGain);
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        const sub = ctx.createOscillator();
+        sub.type = 'square';
+        const lfo = ctx.createOscillator();
+        lfo.type = 'square';
+        lfo.frequency.setValueAtTime(27, t);
+        const depth = ctx.createGain();
+        depth.gain.setValueAtTime(0.25, t);
+        lfo.connect(depth);
+        depth.connect(rattle.gain);
+        osc.connect(filter);
+        sub.connect(filter);
+        osc.start(); sub.start(); lfo.start();
+        machine = { bus, motorGain, osc, sub, lfo, step: 0, nextNote: t + 0.55 };
+    }
+
+    // 每一幀呼叫；傳 null 代表全部停止。
+    function clawMachine(state) {
+        try {
+            if (!state || isMuted || !ensure()) { stopClawMachine(); return; }
+            if (!machine) startClawMachine();
+            const t = ctx.currentTime;
+            const motor = CLAW_MOTOR[state.motor];
+            if (motor) {
+                machine.osc.frequency.setTargetAtTime(motor[0], t, 0.06);
+                machine.sub.frequency.setTargetAtTime(motor[0] * 0.5, t, 0.06);
+            }
+            machine.motorGain.gain.setTargetAtTime(motor ? motor[1] : 0.0001, t, 0.03);
+            if (!state.music) return;
+            const beat = state.urgent ? 0.115 : 0.17;
+            if (machine.nextNote < t - 0.2) machine.nextNote = t;
+            while (machine.nextNote < t + 0.18) {
+                const i = machine.step++;
+                const at = machine.nextNote;
+                const f = CLAW_MELODY[i % CLAW_MELODY.length];
+                if (f) tone(machine.bus, at, 'square', f, f, beat * 0.8, 0.026);
+                if (i % 2 === 0) {
+                    const bass = CLAW_BASS[Math.floor(i / 4) % CLAW_BASS.length];
+                    tone(machine.bus, at, 'triangle', bass, bass, beat * 1.5, 0.07);
+                }
+                machine.nextNote += beat;
+            }
+        } catch (e) {}
+    }
+
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopClawMachine(); });
+
     function play(key, opts = {}) {
         if (isMuted) return;
         try {
@@ -438,7 +601,7 @@ const SoundManager = (() => {
         }, {});
     }
 
-    return { ensure, play, override, test: (k, o) => play(k, o), getStatus };
+    return { ensure, play, clawMachine, override, test: (k, o) => play(k, o), getStatus };
 })();
 
 window.SoundManager = SoundManager;

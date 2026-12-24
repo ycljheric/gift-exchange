@@ -109,7 +109,10 @@ function getPinballLayout(w, h, dpr) {
             const px = (playableW / (cols + 1)) * c + offset - (r % 2 === 1 ? 8 * dpr : 0);
             const hitsBumper = bumpers.some(b => Math.hypot(px - b.x, y - b.y) < b.r + clearance);
             const hitsTop = Math.hypot(px - topBumper.x, y - topBumper.y) < topBumper.r + clearance;
-            if (!hitsBumper && !hitsTop) pegs.push({ x: px, y });
+            // 彈板旁不放釘子，避免彈珠被夾住
+            const nearPad = (px < 36 * dpr && y > h * 0.52 - clearance && y < h * 0.52 + 44 * dpr + clearance)
+                || (px > playableW - 36 * dpr && y > h * 0.48 - clearance && y < h * 0.48 + 44 * dpr + clearance);
+            if (!hitsBumper && !hitsTop && !nearPad) pegs.push({ x: px, y });
         }
     }
     return { pegs, playableW, slotH };
@@ -165,6 +168,51 @@ function initPinballView() {
     const status = document.getElementById('pinballStatusText');
     if (status) status.textContent = '準備拉桿發射！';
     drawPinballFrame(null, 0, null);
+    startPinballIdle();
+}
+
+// 待機時讓燈飾持續閃爍
+function startPinballIdle() {
+    if (activeRafIds.pinball) cancelAnimationFrame(activeRafIds.pinball);
+    let last = 0;
+    function idle(now) {
+        if (stage !== 2 || currentMode !== 'pinball' || isPlaying) {
+            activeRafIds.pinball = null;
+            return;
+        }
+        if (now - last > 60) {
+            last = now;
+            const c = document.getElementById('pinballCanvas');
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            drawPinballFrame({ x: c.width - 21 * dpr, y: c.height - 66 * dpr }, 0, null);
+        }
+        activeRafIds.pinball = requestAnimationFrame(idle);
+    }
+    activeRafIds.pinball = requestAnimationFrame(idle);
+}
+
+// 沿畫布左、上、右緣的跑馬燈
+function drawPinballBulbs(ctx, w, h, dpr) {
+    const colors = ['#FDE047', '#FB7185', '#34D399', '#60A5FA'];
+    const m = 5 * dpr, gap = 19 * dpr, bottom = h - 64 * dpr;
+    const pts = [];
+    for (let y = bottom; y > m; y -= gap) pts.push([m, y]);
+    for (let x = m; x < w - m; x += gap) pts.push([x, m]);
+    for (let y = m; y <= bottom; y += gap) pts.push([w - m, y]);
+    const tick = Math.floor(performance.now() / (isPlaying ? 90 : 260));
+    pts.forEach(([x, y], i) => {
+        const color = colors[i % colors.length];
+        const on = (i + tick) % 3 === 0;
+        if (on) {
+            ctx.globalAlpha = 0.3;
+            ctx.fillStyle = color;
+            ctx.beginPath(); ctx.arc(x, y, 5.5 * dpr, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = on ? 1 : 0.35;
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(x, y, 2.2 * dpr, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
 }
 
 function addPinballImpact(x, y, color, big = false) {
@@ -193,11 +241,16 @@ function drawPinballFrame(ball, springPull, winnerIdx) {
     ctx.lineWidth = 3.5 * dpr;
     ctx.beginPath(); ctx.moveTo(playableW, 65 * dpr); ctx.lineTo(playableW, h); ctx.stroke();
 
+    ctx.save();
+    ctx.shadowColor = '#F59E0B';
+    ctx.shadowBlur = 12 * dpr;
     ctx.strokeStyle = '#FDE68A';
     ctx.lineWidth = 2.8 * dpr;
     ctx.beginPath();
-    ctx.arc(w / 2, 108 * dpr, w / 2 - 4 * dpr, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.ellipse(w / 2, 108 * dpr, w / 2 - 9 * dpr, 99 * dpr, 0, Math.PI, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
+    drawPinballBulbs(ctx, w, h, dpr);
 
     pinballFlashes.forEach(f => {
         ctx.save();
@@ -213,8 +266,9 @@ function drawPinballFrame(ball, springPull, winnerIdx) {
         const bx = bp.xRatio * playableW;
         const by = bp.yRatio * (h - slotH);
         const br = 15 * dpr;
+        const t = performance.now() / 1000;
         ctx.save();
-        ctx.shadowColor = 'rgba(245,158,11,0.55)'; ctx.shadowBlur = 10 * dpr;
+        ctx.shadowColor = '#FBBF24'; ctx.shadowBlur = (14 + Math.sin(t * 4 + bp.xRatio * 9) * 7) * dpr;
         const g = ctx.createRadialGradient(bx - 3.5 * dpr, by - 3.5 * dpr, 2 * dpr, bx, by, br);
         g.addColorStop(0, '#FEF9C3'); g.addColorStop(0.55, '#F59E0B'); g.addColorStop(1, '#92400E');
         ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
@@ -222,6 +276,14 @@ function drawPinballFrame(ball, springPull, winnerIdx) {
         ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2 * dpr; ctx.stroke();
         ctx.beginPath(); ctx.arc(bx, by, br * 0.45, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.4 * dpr; ctx.stroke();
+        ctx.beginPath();
+        for (let k = 0; k < 10; k++) {
+            const a = t * 1.5 + k * Math.PI / 5;
+            const rr = br * (k % 2 ? 0.22 : 0.56);
+            ctx.lineTo(bx + Math.cos(a) * rr, by + Math.sin(a) * rr);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#FFFBEB'; ctx.fill();
     });
 
     const topBumperX = playableW * 0.5, topBumperY = 60 * dpr, topBumperR = 11 * dpr;
@@ -241,12 +303,33 @@ function drawPinballFrame(ball, springPull, winnerIdx) {
         const pg = ctx.createRadialGradient(p.x - 1 * dpr, p.y - 1 * dpr, 0.5 * dpr, p.x, p.y, 4 * dpr);
         pg.addColorStop(0, '#FEF9C3'); pg.addColorStop(1, '#CA8A04');
         ctx.beginPath(); ctx.arc(p.x, p.y, 4 * dpr, 0, Math.PI * 2); ctx.fillStyle = pg; ctx.fill();
+        const lit = pinballFlashes.find(f => Math.abs(f.x - p.x) < 1 && Math.abs(f.y - p.y) < 1);
+        if (lit) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, lit.life);
+            ctx.shadowColor = '#FEF08A'; ctx.shadowBlur = 16 * dpr;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 5.5 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+            ctx.restore();
+        }
     });
 
     const n = availableGifts.length;
     if (n > 0) {
         const slotW = playableW / n;
         const slotY = h - slotH;
+        if (winnerIdx !== null && winnerIdx >= 0) {
+            const mid = winnerIdx * slotW + slotW / 2;
+            const beam = ctx.createLinearGradient(0, slotY - 150 * dpr, 0, slotY);
+            beam.addColorStop(0, 'rgba(254,240,138,0)');
+            beam.addColorStop(1, 'rgba(254,240,138,0.55)');
+            ctx.fillStyle = beam;
+            ctx.beginPath();
+            ctx.moveTo(mid - 6 * dpr, slotY - 150 * dpr);
+            ctx.lineTo(mid + 6 * dpr, slotY - 150 * dpr);
+            ctx.lineTo(mid + Math.max(slotW, 24 * dpr), slotY);
+            ctx.lineTo(mid - Math.max(slotW, 24 * dpr), slotY);
+            ctx.fill();
+        }
         for (let i = 0; i < n; i++) {
             const sx = i * slotW;
             const isWin = winnerIdx === i;
@@ -309,12 +392,19 @@ function drawPinballFrame(ball, springPull, winnerIdx) {
     });
 
     if (ball && pinballTrail.length > 1) {
-        pinballTrail.forEach((pt, i) => {
-            const a = ((i + 1) / pinballTrail.length) * 0.28;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        for (let i = 1; i < pinballTrail.length; i++) {
+            const k = i / pinballTrail.length;
+            ctx.strokeStyle = `rgba(251, ${Math.round(120 + 110 * k)}, 60, ${k * 0.7})`;
+            ctx.lineWidth = (2 + k * 11) * dpr;
             ctx.beginPath();
-            ctx.arc(pt.x, pt.y, (2.5 + (i / pinballTrail.length) * 4.5) * dpr, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(226,232,240,${a})`; ctx.fill();
-        });
+            ctx.moveTo(pinballTrail[i - 1].x, pinballTrail[i - 1].y);
+            ctx.lineTo(pinballTrail[i].x, pinballTrail[i].y);
+            ctx.stroke();
+        }
+        ctx.restore();
     }
 
     if (ball) {
@@ -331,6 +421,7 @@ function startPinballGame(winnerId) {
     initPinballView();
     const canvas = document.getElementById('pinballCanvas');
     if (!canvas) return;
+    if (activeRafIds.pinball) cancelAnimationFrame(activeRafIds.pinball);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = canvas.width, h = canvas.height;
     const { pegs, playableW, slotH } = getPinballLayout(w, h, dpr);
@@ -349,10 +440,18 @@ function startPinballGame(winnerId) {
 
     const laneX = playableW + (w - playableW) / 2;
     const arcCx = w / 2, arcCy = 108 * dpr;
-    const guideR = laneX - arcCx;
+    // 發射弧道為橢圓，頂端保持在畫面內
+    const guideRx = laneX - arcCx;
+    const guideRy = arcCy - 20 * dpr;
+    const restY = h - 66 * dpr;
+    let speed = 0;
+    let arcAngle = 0;
+    let settleFrom = null;
+    // 脫困：一段時間沒有往下掉，就暫時穿過障礙物
+    let deepestY = 0, deepestAt = 0, freeUntil = 0;
     const topBumper = { x: playableW * 0.5, y: 60 * dpr, r: 11 * dpr };
 
-    let ball = { x: laneX, y: h - 62 * dpr, vx: 0, vy: 0 };
+    let ball = { x: laneX, y: restY, vx: 0, vy: 0 };
     let phase = 'pull';
     let phaseStart = startTime;
     let prevTime = startTime;
@@ -360,12 +459,25 @@ function startPinballGame(winnerId) {
     let landedSlotIdx = -1;
     let finalWinnerId = winnerId;
 
+    // peak：出手最高速度；exit：離開弧道時的速度
     const powerConfigs = [
-        { label: '弱力', pullScale: 0.65, launchDur: 0.28, arcDur: 0.40, targetAngle: -Math.PI * 0.26, speedMul: 0.34 },
-        { label: '中力', pullScale: 0.85, launchDur: 0.24, arcDur: 0.34, targetAngle: -Math.PI * 0.52, speedMul: 0.48 },
-        { label: '強力', pullScale: 1.00, launchDur: 0.20, arcDur: 0.30, targetAngle: -Math.PI * 0.78, speedMul: 0.62 }
+        { label: '弱力', pullScale: 0.65, peak: 800, exit: 210, targetAngle: -Math.PI * 0.30 },
+        { label: '中力', pullScale: 0.85, peak: 950, exit: 260, targetAngle: -Math.PI * 0.55 },
+        { label: '強力', pullScale: 1.00, peak: 1100, exit: 320, targetAngle: -Math.PI * 0.78 }
     ];
     const power = powerConfigs[Math.floor(Math.random() * powerConfigs.length)];
+
+    // 弧道上每弧度對應的長度
+    const arcStep = a => Math.hypot(guideRx * Math.sin(a), guideRy * Math.cos(a));
+    let arcLength = 0;
+    for (let i = 0; i < 40; i++) arcLength += arcStep(power.targetAngle * (i + 0.5) / 40) * Math.abs(power.targetAngle) / 40;
+    const totalLength = (restY - arcCy) + arcLength;
+    let travelled = 0;
+
+    function pushTrail() {
+        pinballTrail.push({ x: ball.x, y: ball.y });
+        if (pinballTrail.length > 14) pinballTrail.shift();
+    }
 
     function frame(now) {
         const dt = Math.min(0.025, (now - prevTime) / 1000);
@@ -378,44 +490,58 @@ function startPinballGame(winnerId) {
         pinballSparks = pinballSparks.filter(s => s.life > 0);
 
         if (phase === 'pull') {
-            const pull = Math.min(1, pElapsed / 0.35) * power.pullScale;
-            ball.x = laneX; ball.y = h - 62 * dpr + pull * 22 * dpr;
+            const k = Math.min(1, pElapsed / 0.35);
+            const pull = (1 - Math.pow(1 - k, 2)) * power.pullScale;
+            ball.x = laneX; ball.y = restY + pull * 22 * dpr;
             drawPinballFrame(ball, pull, null);
             if (pElapsed >= 0.35) {
-                phase = 'launch'; phaseStart = now;
+                phase = 'guide'; phaseStart = now;
                 triggerHaptic(18);
                 if (status) status.textContent = `彈珠發射（${power.label}）！`;
             }
-        } else if (phase === 'launch') {
-            const lt = Math.min(1, pElapsed / power.launchDur);
-            const ease = 1 - Math.pow(1 - lt, 1.35);
-            ball.x = laneX; ball.y = h - 40 * dpr - ease * (h - 40 * dpr - arcCy);
-            pinballTrail.push({ x: ball.x, y: ball.y }); if (pinballTrail.length > 7) pinballTrail.shift();
-            drawPinballFrame(ball, 0, null);
-            if (lt >= 1) { phase = 'arc'; phaseStart = now; }
-        } else if (phase === 'arc') {
-            const arcDur = power.arcDur;
-            const at = Math.min(1, pElapsed / arcDur);
-            const angle = power.targetAngle * at;
-            ball.x = arcCx + Math.cos(angle) * guideR;
-            ball.y = arcCy + Math.sin(angle) * guideR;
-            pinballTrail.push({ x: ball.x, y: ball.y }); if (pinballTrail.length > 7) pinballTrail.shift();
-            drawPinballFrame(ball, 0, null);
-            if (at >= 1) {
+        } else if (phase === 'guide') {
+            // 直軌與弧道視為同一條路徑：彈簧瞬間加速，之後平順減速
+            const start = restY + power.pullScale * 22 * dpr;
+            const length = totalLength + (start - restY);
+            const accel = Math.min(1, pElapsed / 0.07);
+            const done = Math.min(1, travelled / length);
+            speed = (power.peak + (power.exit - power.peak) * done) * dpr * Math.max(0.3, accel);
+            travelled += speed * dt;
+            const lane = start - arcCy;
+            if (travelled <= lane) {
+                ball.x = laneX; ball.y = start - travelled;
+            } else {
+                arcAngle = Math.max(power.targetAngle,
+                    arcAngle - Math.min(speed * dt, travelled - lane) / arcStep(arcAngle));
+                ball.x = arcCx + Math.cos(arcAngle) * guideRx;
+                ball.y = arcCy + Math.sin(arcAngle) * guideRy;
+            }
+            pushTrail();
+            drawPinballFrame(ball, Math.max(0, power.pullScale * (1 - pElapsed / 0.08)), null);
+            if (travelled >= length || arcAngle <= power.targetAngle) {
                 phase = 'physics'; phaseStart = now;
-                const tangentSpeed = (Math.abs(power.targetAngle) * guideR) / arcDur * power.speedMul;
-                ball.vx = Math.sin(power.targetAngle) * tangentSpeed + (Math.random() - 0.5) * 35 * dpr;
-                ball.vy = -Math.cos(power.targetAngle) * tangentSpeed * 0.35 + 45 * dpr;
+                // 沿弧道切線方向脫離，速度不跳動
+                const len = arcStep(arcAngle);
+                ball.vx = speed * guideRx * Math.sin(arcAngle) / len + (Math.random() - 0.5) * 30 * dpr;
+                ball.vy = -speed * guideRy * Math.cos(arcAngle) / len;
                 if (status) status.textContent = `彈珠彈跳中（${power.label}）...`;
             }
         } else if (phase === 'physics') {
             const gravity = 460 * dpr;
-            ball.vy += gravity * dt;
-            ball.x += ball.vx * dt;
-            ball.y += ball.vy * dt;
-
-            pinballTrail.push({ x: ball.x, y: ball.y });
-            if (pinballTrail.length > 6) pinballTrail.shift();
+            const STEPS = 4;
+            const step = dt / STEPS;
+            if (ball.y > deepestY + 6 * dpr || !deepestAt) { deepestY = ball.y; deepestAt = now; }
+            if (now - deepestAt > 3000) {
+                freeUntil = now + 350;
+                deepestAt = now;
+                ball.vx = (playableW / 2 - ball.x) * 0.8;
+                ball.vy = 90 * dpr;
+            }
+            const free = now < freeUntil;
+            for (let sub = 0; sub < STEPS && phase === 'physics'; sub++) {
+            ball.vy += gravity * step;
+            ball.x += ball.vx * step;
+            ball.y += ball.vy * step;
 
             if (ball.x < ballR + 4 * dpr) {
                 ball.x = ballR + 4 * dpr;
@@ -431,7 +557,7 @@ function startPinballGame(winnerId) {
 
             const pan = (ball.x / playableW - 0.5) * 1.4;
 
-            for (let i = 0; i < pegs.length; i++) {
+            for (let i = 0; !free && i < pegs.length; i++) {
                 const p = pegs[i];
                 const dx = ball.x - p.x, dy = ball.y - p.y;
                 const dist = Math.hypot(dx, dy);
@@ -452,7 +578,7 @@ function startPinballGame(winnerId) {
                 }
             }
 
-            for (let i = 0; i < bumpers.length; i++) {
+            for (let i = 0; !free && i < bumpers.length; i++) {
                 const b = bumpers[i];
                 const dx = ball.x - b.x, dy = ball.y - b.y;
                 const dist = Math.hypot(dx, dy);
@@ -497,38 +623,59 @@ function startPinballGame(winnerId) {
                 ball.x = playableW - 14 * dpr - ballR; ball.vx = -Math.max(170 * dpr, Math.abs(ball.vx) * 1.12);
             }
 
-            if (ball.y >= h - slotH + 18 * dpr) {
-                ball.y = h - slotH + 22 * dpr;
+            if (ball.y >= h - slotH + 4 * dpr) {
                 const slotW = playableW / n;
                 landedSlotIdx = Math.max(0, Math.min(n - 1, Math.floor(ball.x / slotW)));
                 const naturalId = availableGifts[landedSlotIdx];
                 const eligible = getEligibleTargets();
                 finalWinnerId = eligible.includes(naturalId) ? naturalId : winnerId;
-                phase = 'landed';
-                activeRafIds.pinball = null;
-                drawPinballFrame(ball, 0, landedSlotIdx);
-                if (status) status.textContent = `落入 ${getName(finalWinnerId)}！`;
+                phase = 'settle'; phaseStart = now;
+                settleFrom = { x: ball.x, y: ball.y };
                 SoundManager.play('pinball_slot', { pan });
                 triggerHaptic(32);
-                setTimeout(() => finishRound(finalWinnerId), 550);
-                return;
+            }
             }
 
             if ((now - startTime) / 1000 >= 30 && ball.y < h - slotH) {
                 ball.vy += 800 * dpr * dt;
             }
+            pushTrail();
             drawPinballFrame(ball, 0, null);
+        } else if (phase === 'settle') {
+            // 滑入格子中央
+            const k = Math.min(1, pElapsed / 0.3);
+            const ease = 1 - Math.pow(1 - k, 3);
+            const slotW = playableW / n;
+            const tx = landedSlotIdx * slotW + slotW / 2, ty = h - slotH + 21 * dpr;
+            ball.x = settleFrom.x + (tx - settleFrom.x) * ease;
+            ball.y = settleFrom.y + (ty - settleFrom.y) * ease;
+            pinballTrail.shift();
+            drawPinballFrame(ball, 0, landedSlotIdx);
+            if (k >= 1) {
+                addPinballImpact(tx, ty, '#FEF08A', true);
+                addPinballImpact(tx, ty, '#FB7185', true);
+                phase = 'landed'; phaseStart = now;
+                if (status) status.textContent = `落入 ${getName(finalWinnerId)}！`;
+            }
+        } else {
+            drawPinballFrame(null, 0, landedSlotIdx);
+            if (pElapsed >= 0.6) {
+                activeRafIds.pinball = null;
+                finishRound(finalWinnerId);
+                return;
+            }
         }
 
-        if (phase !== 'landed') {
-            activeRafIds.pinball = requestAnimationFrame(frame);
-        }
+        activeRafIds.pinball = requestAnimationFrame(frame);
     }
     activeRafIds.pinball = requestAnimationFrame(frame);
 }
 
 // ======================== 模式 6：幸運夾娃娃機 ========================
 function setClawMove(dir) {
+    if (dir !== 0 && clawState.moveDir !== dir && clawState.phase === 'aim') {
+        SoundManager.play('claw_button', { pan: dir * 0.4 });
+    }
     clawState.moveDir = dir;
 }
 
@@ -541,6 +688,145 @@ function triggerClawDrop() {
     triggerHaptic(22);
 }
 
+function drawClawStar(ctx, x, y, r, rot) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+        const a = rot + i * Math.PI / 5 - Math.PI / 2;
+        const rr = i % 2 ? r * 0.45 : r;
+        ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fill();
+}
+
+// 夢幻夜空背景：旋轉光束、閃爍星星、霓虹招牌
+function drawClawBackdrop(ctx, w, h, dpr, now) {
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#1E1B4B');
+    bg.addColorStop(0.45, '#6D28D9');
+    bg.addColorStop(0.75, '#DB2777');
+    bg.addColorStop(1, '#FBBF24');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.save();
+    ctx.translate(w / 2, h * 0.42);
+    ctx.rotate(now * 0.18);
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    for (let i = 0; i < 12; i++) {
+        ctx.rotate(Math.PI / 6);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, w, -0.11, 0.11);
+        ctx.closePath();
+        ctx.fill();
+    }
+    ctx.restore();
+
+    for (let i = 0; i < 22; i++) {
+        const sx = ((i * 0.618) % 1) * w;
+        const sy = (0.07 + ((i * 0.377) % 1) * 0.55) * h;
+        const tw = 0.5 + 0.5 * Math.sin(now * 3 + i * 1.9);
+        ctx.fillStyle = `rgba(254, 249, 195, ${0.25 + 0.65 * tw})`;
+        drawClawStar(ctx, sx, sy, (1.6 + 2.4 * tw) * dpr, 0);
+    }
+
+    const flicker = 0.8 + 0.2 * Math.sin(now * 5);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${17 * dpr}px "Noto Sans TC", sans-serif`;
+    ctx.shadowColor = '#F472B6';
+    ctx.shadowBlur = 16 * dpr * flicker;
+    ctx.lineWidth = 3 * dpr;
+    ctx.strokeStyle = 'rgba(244, 114, 182, 0.9)';
+    ctx.strokeText('★ LUCKY CATCH ★', w / 2, h * 0.36);
+    ctx.fillStyle = `rgba(255, 251, 235, ${flicker})`;
+    ctx.fillText('★ LUCKY CATCH ★', w / 2, h * 0.36);
+    ctx.restore();
+}
+
+// 後排裝飾娃娃（小熊、兔子、小貓），僅供佈景
+function drawClawPlush(ctx, w, h, dpr) {
+    const toys = [
+        [0.31, '#D6A06A', 0], [0.43, '#F9A8D4', 1], [0.55, '#93C5FD', 2],
+        [0.68, '#FDE68A', 0], [0.80, '#C4B5FD', 1], [0.92, '#86EFAC', 2]
+    ];
+    const r = w * 0.058;
+    ctx.save();
+    ctx.globalAlpha = 0.88;
+    toys.forEach(([tx, color, kind], i) => {
+        const x = tx * w;
+        const y = h * 0.89 - r * (1.55 + (i % 2) * 0.35);
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.ellipse(x, y + r * 1.25, r * 0.85, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+        [-1, 1].forEach(side => {
+            ctx.beginPath();
+            if (kind === 1) {
+                ctx.ellipse(x + side * r * 0.42, y - r * 1.15, r * 0.24, r * 0.7, side * 0.16, 0, Math.PI * 2);
+            } else if (kind === 2) {
+                ctx.moveTo(x + side * r * 0.95, y - r * 0.2);
+                ctx.lineTo(x + side * r * 0.75, y - r * 1.25);
+                ctx.lineTo(x + side * r * 0.15, y - r * 0.85);
+            } else {
+                ctx.arc(x + side * r * 0.68, y - r * 0.7, r * 0.38, 0, Math.PI * 2);
+            }
+            ctx.fill();
+        });
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#3F2A20';
+        ctx.beginPath();
+        ctx.arc(x - r * 0.34, y - r * 0.08, r * 0.11, 0, Math.PI * 2);
+        ctx.arc(x + r * 0.34, y - r * 0.08, r * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.beginPath(); ctx.ellipse(x, y + r * 0.34, r * 0.34, r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#3F2A20';
+        ctx.beginPath(); ctx.arc(x, y + r * 0.24, r * 0.09, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+}
+
+// 四周跑馬燈
+function drawClawBulbs(ctx, w, h, dpr, now) {
+    const colors = ['#FDE047', '#FB7185', '#34D399', '#60A5FA'];
+    const m = 5 * dpr, gap = 19 * dpr;
+    const pts = [];
+    for (let y = h * 0.66; y > 26 * dpr; y -= gap) pts.push([m, y]);
+    for (let y = 26 * dpr; y <= h - m; y += gap) pts.push([w - m, y]);
+    const fast = clawState.phase !== 'idle';
+    const tick = Math.floor(now * (fast ? 11 : 4));
+    pts.forEach(([x, y], i) => {
+        const color = colors[i % colors.length];
+        const on = (i + tick) % 3 === 0;
+        ctx.fillStyle = color;
+        if (on) {
+            ctx.globalAlpha = 0.35;
+            ctx.beginPath(); ctx.arc(x, y, 6 * dpr, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = on ? 1 : 0.4;
+        ctx.beginPath(); ctx.arc(x, y, 2.4 * dpr, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+}
+
+// 閒置時讓燈光持續閃爍
+function startClawIdle(canvas, dpr) {
+    let last = 0;
+    function idle(now) {
+        if (stage !== 2 || currentMode !== 'claw' || clawState.phase !== 'idle') {
+            clawState.idleRafId = null;
+            return;
+        }
+        if (now - last > 60) {
+            last = now;
+            drawClawFrame(canvas, dpr);
+        }
+        clawState.idleRafId = requestAnimationFrame(idle);
+    }
+    clawState.idleRafId = requestAnimationFrame(idle);
+}
+
 function spawnClawParticles(nx, ny, color, count = 10) {
     for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -551,6 +837,7 @@ function spawnClawParticles(nx, ny, color, count = 10) {
             vy: Math.sin(a) * sp - 0.08,
             r: 2 + Math.random() * 3,
             life: 1,
+            star: i % 2 === 0,
             color
         });
     }
@@ -561,6 +848,11 @@ function initClawView() {
         cancelAnimationFrame(clawState.rafId);
         clawState.rafId = null;
     }
+    if (clawState.idleRafId) {
+        cancelAnimationFrame(clawState.idleRafId);
+        clawState.idleRafId = null;
+    }
+    SoundManager.clawMachine(null);
     const canvas = document.getElementById('clawCanvas');
     if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -603,7 +895,9 @@ function initClawView() {
     clawState.phase = 'idle';
     clawState.attempts = 0;
     clawState.grabbedBall = null;
+    clawState.deadline = 0;
     drawClawFrame(canvas, dpr);
+    startClawIdle(canvas, dpr);
 }
 
 function drawClawFrame(canvas, dpr) {
@@ -612,29 +906,7 @@ function drawClawFrame(canvas, dpr) {
     const now = performance.now() / 1000;
     ctx.clearRect(0, 0, w, h);
 
-    const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#FFF1F2');
-    bg.addColorStop(0.45, '#E0F2FE');
-    bg.addColorStop(0.82, '#FEF3C7');
-    bg.addColorStop(1, '#FDE68A');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    for (let i = 0; i < 6; i++) {
-        ctx.fillRect(i * (w / 3), 0, w * 0.09, h);
-    }
-
-    for (let i = 0; i < 7; i++) {
-        const bx = w * (0.08 + i * 0.14);
-        const by = h * (0.28 + Math.sin(i * 1.1) * 0.05);
-        const pulse = 0.55 + 0.45 * Math.sin(now * 2.8 + i * 1.3);
-        const glow = ctx.createRadialGradient(bx, by, 1 * dpr, bx, by, 18 * dpr);
-        glow.addColorStop(0, `rgba(254, 240, 138, ${0.42 * pulse})`);
-        glow.addColorStop(1, 'rgba(254, 240, 138, 0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath(); ctx.arc(bx, by, 18 * dpr, 0, Math.PI * 2); ctx.fill();
-    }
+    drawClawBackdrop(ctx, w, h, dpr, now);
 
     const ledL = ctx.createLinearGradient(0, 0, 18 * dpr, 0);
     ledL.addColorStop(0, 'rgba(255,255,255,0.65)'); ledL.addColorStop(1, 'rgba(255,255,255,0)');
@@ -688,6 +960,22 @@ function drawClawFrame(canvas, dpr) {
     ctx.textAlign = 'center';
     ctx.fillText('PRIZE', chuteW / 2, h - 16 * dpr);
 
+    drawClawPlush(ctx, w, h, dpr);
+
+    // 洞口指示箭頭
+    const bob = Math.sin(now * 5) * 3 * dpr;
+    ctx.save();
+    ctx.shadowColor = '#FDE047';
+    ctx.shadowBlur = 10 * dpr;
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.moveTo(chuteW / 2 - 9 * dpr, chuteTop - 12 * dpr + bob);
+    ctx.lineTo(chuteW / 2 + 9 * dpr, chuteTop - 12 * dpr + bob);
+    ctx.lineTo(chuteW / 2, chuteTop - 1 * dpr + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
     if (clawState.phase === 'aim' || clawState.phase === 'drop') {
         const guideX = clawState.clawX * w;
         ctx.save();
@@ -713,6 +1001,14 @@ function drawClawFrame(canvas, dpr) {
         ctx.ellipse(bx, Math.min(floorY + 3 * dpr, by + br * 0.92), br * 0.85 * shadowScale, br * 0.25 * shadowScale, 0, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(0,0,0,${0.26 * shadowScale})`;
         ctx.fill();
+
+        if (b === clawState.grabbedBall) {
+            const aura = ctx.createRadialGradient(bx, by, br * 0.6, bx, by, br * 2.1);
+            aura.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+            aura.addColorStop(1, 'rgba(254, 240, 138, 0)');
+            ctx.fillStyle = aura;
+            ctx.beginPath(); ctx.arc(bx, by, br * 2.1, 0, Math.PI * 2); ctx.fill();
+        }
 
         ctx.save();
         ctx.translate(bx, by);
@@ -771,12 +1067,24 @@ function drawClawFrame(canvas, dpr) {
     ctx.fillStyle = '#F59E0B';
     ctx.beginPath(); ctx.arc(cx - 10 * dpr, railY + 1 * dpr, 3 * dpr, 0, Math.PI * 2); ctx.arc(cx + 10 * dpr, railY + 1 * dpr, 3 * dpr, 0, Math.PI * 2); ctx.fill();
 
+    const beam = ctx.createLinearGradient(0, cy, 0, floorY);
+    beam.addColorStop(0, 'rgba(254, 249, 195, 0.34)');
+    beam.addColorStop(1, 'rgba(254, 249, 195, 0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(cx - 8 * dpr, cy + 10 * dpr);
+    ctx.lineTo(cx + 8 * dpr, cy + 10 * dpr);
+    ctx.lineTo(cx + 34 * dpr, floorY);
+    ctx.lineTo(cx - 34 * dpr, floorY);
+    ctx.closePath();
+    ctx.fill();
+
     const cableLen = Math.max(8 * dpr, cy - railY);
     ctx.save();
     ctx.translate(cx + shakeX, railY + 4 * dpr);
     ctx.rotate(clawState.swayAngle);
 
-    ctx.strokeStyle = '#475569';
+    ctx.strokeStyle = '#CBD5E1';
     ctx.lineWidth = 2.6 * dpr;
     ctx.setLineDash([4 * dpr, 2 * dpr]);
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, cableLen); ctx.stroke();
@@ -828,7 +1136,11 @@ function drawClawFrame(canvas, dpr) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, p.life);
         ctx.fillStyle = p.color;
-        ctx.beginPath(); ctx.arc(p.x * w, p.y * h, p.r * dpr, 0, Math.PI * 2); ctx.fill();
+        if (p.star) {
+            drawClawStar(ctx, p.x * w, p.y * h, p.r * 1.8 * dpr, p.life * 6);
+        } else {
+            ctx.beginPath(); ctx.arc(p.x * w, p.y * h, p.r * dpr, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.restore();
     });
 
@@ -841,12 +1153,36 @@ function drawClawFrame(canvas, dpr) {
     ctx.moveTo(w * 0.30, 0); ctx.lineTo(w * 0.36, 0); ctx.lineTo(0, h * 0.62); ctx.lineTo(0, h * 0.52);
     ctx.closePath(); ctx.fill();
     ctx.restore();
+
+    drawClawBulbs(ctx, w, h, dpr, now);
+
+    // 最後 3 秒倒數大字
+    const remain = (clawState.deadline - performance.now()) / 1000;
+    if (clawState.phase === 'aim' && remain > 0 && remain <= 3) {
+        const frac = remain - Math.floor(remain);
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.globalAlpha = 0.35 + 0.6 * frac;
+        ctx.font = `900 ${(46 + 22 * frac) * dpr}px "Noto Sans TC", sans-serif`;
+        ctx.lineWidth = 5 * dpr;
+        ctx.strokeStyle = '#BE123C';
+        ctx.strokeText(Math.ceil(remain), w / 2, h * 0.52);
+        ctx.fillStyle = '#FEF08A';
+        ctx.fillText(Math.ceil(remain), w / 2, h * 0.52);
+        ctx.restore();
+    }
 }
 
 function startClawGame(winnerId) {
     initClawView();
     const canvas = document.getElementById('clawCanvas');
     if (!canvas) return;
+    if (clawState.idleRafId) {
+        cancelAnimationFrame(clawState.idleRafId);
+        clawState.idleRafId = null;
+    }
+    SoundManager.play('claw_coin');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     clawState.winnerId = winnerId;
     clawState.phase = 'aim';
@@ -858,6 +1194,7 @@ function startClawGame(winnerId) {
 
     const status = document.getElementById('clawStatusText');
     let willSlipThisTry = false;
+    let lastBeep = 0;
 
     function loop(now) {
         const dt = Math.min(0.04, (now - clawState.lastTime) / 1000);
@@ -895,7 +1232,7 @@ function startClawGame(winnerId) {
             b.vy += 0.32 * dt;
             if (b.x < 0.285) { b.x = 0.285; b.vx = Math.abs(b.vx) * 0.85 + 0.025; b.vRot = b.vx * 6; }
             if (b.x > 0.93) { b.x = 0.93; b.vx = -Math.abs(b.vx) * 0.85 - 0.025; b.vRot = b.vx * 6; }
-            if (b.y > 0.83) { b.y = 0.83; b.vy = -Math.max(0.06, Math.abs(b.vy) * 0.68); b.vx *= 0.96; b.vRot = b.vx * 5; }
+            if (b.y > 0.83) { if (b.vy > 0.2) SoundManager.play('claw_bonk', { pan: (b.x - 0.5) * 1.1 }); b.y = 0.83; b.vy = -Math.max(0.06, Math.abs(b.vy) * 0.68); b.vx *= 0.96; b.vRot = b.vx * 5; }
             if (b.y < 0.62) { b.y = 0.62; b.vy = Math.abs(b.vy) * 0.55; }
         });
 
@@ -926,11 +1263,10 @@ function startClawGame(winnerId) {
 
         if (clawState.phase === 'aim') {
             clawState.clawX = Math.max(0.28, Math.min(0.90, clawState.clawX + clawState.moveDir * 0.56 * dt));
-            if (clawState.moveDir !== 0 && now - clawState.lastMoveSfx > 120) {
-                SoundManager.play('claw_move', { pan: (clawState.clawX - 0.5) * 1.1 });
-                clawState.lastMoveSfx = now;
-            }
             const remain = Math.max(0, (clawState.deadline - now) / 1000);
+            const sec = Math.ceil(remain);
+            if (sec <= 3 && sec > 0 && sec !== lastBeep) SoundManager.play('claw_beep', { last: sec === 1 });
+            lastBeep = sec;
             if (status) status.textContent = `第 ${clawState.attempts + 1}/3 次・${remain.toFixed(1)}s`;
             if (remain <= 0) triggerClawDrop();
         } else if (clawState.phase === 'drop') {
@@ -1013,7 +1349,8 @@ function startClawGame(winnerId) {
                     if (av && p) av.innerHTML = getAvatarSvg(p);
                     if (nm) nm.textContent = getName(winnerId);
                     if (reveal) reveal.classList.remove('hidden');
-                    SoundManager.play('reveal');
+                    SoundManager.clawMachine(null);
+                    SoundManager.play('claw_win');
                     triggerHaptic([20, 30, 24]);
                     setTimeout(() => {
                         if (reveal) reveal.classList.add('hidden');
@@ -1023,6 +1360,17 @@ function startClawGame(winnerId) {
                 }
             }
         }
+
+        const phase = clawState.phase;
+        let motor = null;
+        if (phase === 'drop') motor = 'drop';
+        else if (phase === 'lift' || phase === 'reset') motor = 'lift';
+        else if (phase === 'carry' || (phase === 'aim' && clawState.moveDir !== 0)) motor = 'move';
+        SoundManager.clawMachine({
+            motor,
+            music: phase !== 'chute',
+            urgent: phase === 'aim' && (clawState.deadline - now) <= 3000
+        });
 
         drawClawFrame(canvas, dpr);
         clawState.rafId = requestAnimationFrame(loop);

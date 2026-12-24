@@ -71,13 +71,18 @@ function loadPrefs() {
             const p = JSON.parse(raw);
             if (typeof p.muted === 'boolean') isMuted = p.muted;
             if (typeof p.haptic === 'boolean') isHapticOn = p.haptic;
+            Object.keys(modeDurations).forEach(m => {
+                const sec = p.durations && p.durations[m];
+                if (Number.isInteger(sec)) modeDurations[m] = Math.max(minDuration(m), Math.min(30, sec));
+            });
+            if (Number.isInteger(p.pinballRows)) pinballRows = Math.max(3, Math.min(15, p.pinballRows));
         }
     } catch (e) {}
 }
 
 function savePrefs() {
     try {
-        localStorage.setItem(PREFS_KEY, JSON.stringify({ muted: isMuted, haptic: isHapticOn }));
+        localStorage.setItem(PREFS_KEY, JSON.stringify({ muted: isMuted, haptic: isHapticOn, durations: modeDurations, pinballRows }));
     } catch (e) {}
 }
 

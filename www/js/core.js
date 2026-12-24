@@ -17,6 +17,12 @@ function cancelActiveLoops() {
         cancelAnimationFrame(clawState.rafId);
         clawState.rafId = null;
     }
+    if (clawState.idleRafId) {
+        cancelAnimationFrame(clawState.idleRafId);
+        clawState.idleRafId = null;
+    }
+    SoundManager.clawMachine(null);
+    stopLadderIdle();
     if (fishState.rafId) {
         cancelAnimationFrame(fishState.rafId);
         fishState.rafId = null;
@@ -130,7 +136,6 @@ function renderStage1() {
                             <span class="font-black text-sm text-stone-800 truncate">${escapeHtml(p.name)}</span>
                             <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${p.gender === 'female' ? 'bg-pink-100 text-pink-600' : 'bg-sky-100 text-sky-600'}">${p.gender === 'female' ? '女' : '男'}</span>
                         </div>
-                        <span class="text-[10px] text-stone-400 font-bold">#${idx + 1} 自備禮物</span>
                     </div>
                 </div>
                 <button onclick="removeParticipant('${p.id}')" class="w-8 h-8 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 active:scale-90 transition flex items-center justify-center shrink-0">
@@ -233,6 +238,8 @@ function finishRound(winnerId) {
     });
     remainingDrawers = remainingDrawers.filter(id => id !== currentDrawerId);
     availableGifts = availableGifts.filter(id => id !== winnerId);
+    // 下一位抽獎者要以「實際抽中」的人為準（部分玩法的結果會和開局預選不同）
+    lastWinnerId = winnerId;
 
     document.getElementById('modalDrawerName').textContent = drawerName;
     document.getElementById('modalWinnerName').textContent = winnerName;
