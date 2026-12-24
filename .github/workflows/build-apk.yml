@@ -83,6 +83,22 @@ jobs:
 
           with open(strings_path, "w", encoding="utf-8") as f:
               f.write(sxml)
+
+          # 狀態列與虛擬按鍵讓出的區域塗成深紅色，狀態列圖示用淺色
+          styles_path = "android/app/src/main/res/values/styles.xml"
+          with open(styles_path, "r", encoding="utf-8") as f:
+              stxml = f.read()
+          items = (
+              '\n        <item name="android:windowBackground">@color/edge_background</item>'
+              '\n        <item name="android:windowLightStatusBar">false</item>'
+          )
+          stxml, count = re.subn(r'(<style name="AppTheme.NoActionBar"[^>]*>)', lambda m: m.group(1) + items, stxml)
+          if count != 1:
+              raise SystemExit("找不到 AppTheme.NoActionBar，請檢查 Capacitor 範本")
+          with open(styles_path, "w", encoding="utf-8") as f:
+              f.write(stxml)
+          with open("android/app/src/main/res/values/edge_background.xml", "w", encoding="utf-8") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="edge_background">#9E2A2B</color>\n</resources>\n')
           PY
 
       - name: Apply custom festive app icon (legacy + Android 8+ adaptive icon)
